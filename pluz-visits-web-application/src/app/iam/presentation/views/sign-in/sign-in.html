@@ -1,0 +1,61 @@
+<main class="screen">
+  <section class="story" aria-hidden="true">
+    <div class="brand">
+      <span class="logo"><svg viewBox="0 0 32 32"><path d="M18 5 9 18h6l-2 9 10-14h-6z" fill="currentColor"/></svg></span>
+      <span>Pluz Energía</span>
+    </div>
+
+    <svg class="route" viewBox="0 0 420 300">
+      <path class="road" d="M20 260 C 90 250, 90 190, 150 180 S 230 120, 270 130 S 360 80, 400 40" />
+      <path class="done" d="M20 260 C 90 250, 90 190, 150 180 S 230 120, 270 130" />
+      <g class="stop closed"><circle cx="78" cy="232" r="13" /><text x="78" y="237">1</text></g>
+      <g class="stop closed"><circle cx="150" cy="180" r="13" /><text x="150" y="185">2</text></g>
+      <g class="stop current"><circle class="ring" cx="270" cy="130" r="21" /><circle cx="270" cy="130" r="13" /><text x="270" y="135">3</text></g>
+      <g class="stop"><circle cx="345" cy="83" r="13" /><text x="345" y="88">4</text></g>
+      <rect class="base" x="12" y="252" width="16" height="16" rx="4" />
+    </svg>
+
+    <div class="copy">
+      <h1>Visitas de factibilidad, de la cita a la puerta del cliente.</h1>
+      <p>Asigna técnicos a las citas que confirma el asistente de WhatsApp, sigue las rutas del día y mide cuántas
+        visitas encuentran al cliente en casa.</p>
+    </div>
+  </section>
+
+  <section class="form-side">
+    <form class="card" (ngSubmit)="submit()" #form="ngForm" novalidate>
+      <h2>Ingresa al panel del contratista</h2>
+      <p class="muted">Usa tu usuario de coordinador de rutas.</p>
+
+      <label class="field">
+        <span>Usuario</span>
+        <input name="username" autocomplete="username" [(ngModel)]="username" required placeholder="nombre.apellido" />
+      </label>
+
+      <label class="field">
+        <span>Contraseña</span>
+        <div class="pw">
+          <input name="password" [type]="showPassword() ? 'text' : 'password'" autocomplete="current-password"
+                 [(ngModel)]="password" required />
+          <button type="button" class="toggle" (click)="showPassword.set(!showPassword())"
+                  [attr.aria-label]="showPassword() ? 'Ocultar contraseña' : 'Mostrar contraseña'">
+            {{ showPassword() ? 'Ocultar' : 'Mostrar' }}
+          </button>
+        </div>
+      </label>
+
+      @if (store.error(); as error) {
+        <p class="error" role="alert">{{ error }}</p>
+      }
+
+      <button class="btn btn-primary submit" type="submit" [disabled]="store.loading() || !username || !password">
+        {{ store.loading() ? 'Ingresando…' : 'Ingresar' }}
+      </button>
+
+      <div class="demo">
+        <span>¿Vas a probar el prototipo?</span>
+        <button type="button" class="link" (click)="useDemo()">Usar la cuenta de Marco Lara</button>
+      </div>
+    </form>
+  </section>
+</main>

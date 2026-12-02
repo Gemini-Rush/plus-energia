@@ -1,0 +1,187 @@
+<header class="page-head">
+  <div>
+    <h1>Resumen</h1>
+    <p>Indicadores en vivo del {{ today }}. Se actualizan solos cada 20 segundos.</p>
+  </div>
+  <div class="page-actions">
+    <div class="segmented" role="group" aria-label="Periodo">
+      <button type="button" [attr.aria-pressed]="store.period() === 'DAY'" (click)="setPeriod('DAY')">Hoy</button>
+      <button type="button" [attr.aria-pressed]="store.period() === 'WEEK'" (click)="setPeriod('WEEK')">Esta semana</button>
+    </div>
+  </div>
+</header>
+
+@if (store.error(); as error) {
+  <p class="alert alert-error" role="alert">{{ error }}</p>
+}
+
+@if (store.data(); as data) {
+  @if (data.unassignedAppointments > 0) {
+    <a class="callout" routerLink="/citas">
+      <span class="callout-count num">{{ data.unassignedAppointments }}</span>
+      <span>
+        <strong>{{ data.unassignedAppointments === 1 ? 'cita confirmada espera técnico' : 'citas confirmadas esperan técnico' }}</strong>
+        <span class="muted">El cliente recibe el nombre del técnico apenas lo asignas.</span>
+      </span>
+      <span class="btn btn-primary btn-sm">Asignar técnicos</span>
+    </a>
+  }
+
+  <section class="hero" aria-labelledby="presence-title">
+    <div class="hero-gauge">
+      <h2 id="presence-title">Presencia del cliente</h2>
+      <app-presence-gauge [value]="data.presence.value" [goal]="data.presence.goal" [baseline]="data.presence.baseline" fill="#8fb0f2" />
+      <dl class="hero-facts">
+        <div><dt>Meta</dt><dd class="num">{{ data.presence.goal }} %</dd></div>
+        <div><dt>Antes</dt><dd class="num">{{ data.presence.baseline }} %</dd></div>
+        <div>
+          <dt>Para la meta</dt>
+          <dd class="num">{{ data.presence.goalReached ? 'Cumplida' : data.presence.gapToGoal + ' pts' }}</dd>
+        </div>
+      </dl>
+      <p class="formula">Visitas con el cliente presente entre visitas realizadas ({{ rangeLabel() }}).</p>
+    </div>
+
+    <figure class="hero-trend">
+      <figcaption>
+        <strong>Últimas 8 semanas</strong>
+        <span><i class="key key-line"></i>Presencia <i class="key key-goal"></i>Meta 80 %</span>
+      </figcaption>
+      <svg viewBox="0 0 640 200" role="img" aria-label="Tendencia semanal de la presencia del cliente frente a la meta de 80 %">
+        <defs>
+          <linearGradient id="trendFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#5b86e5" stop-opacity=".45" />
+            <stop offset="1" stop-color="#5b86e5" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        @for (g of trend().grid; track g.v) {
+          <line x1="40" x2="620" [attr.y1]="g.y" [attr.y2]="g.y" class="grid" />
+          <text x="30" [attr.y]="g.y + 4" text-anchor="end" class="axis">{{ g.v }}</text>
+        }
+        <line x1="40" x2="620" [attr.y1]="trend().goalY" [attr.y2]="trend().goalY" class="goal" />
+        <polygon [attr.points]="trend().area" fill="url(#trendFill)" />
+        <polyline [attr.points]="trend().line" class="line" />
+        @for (d of trend().dots; track d.label; let last = $last) {
+          @if (d.y !== null) {
+            <circle [attr.cx]="d.x" [attr.cy]="d.y" [attr.r]="last ? 6 : 4" [class.last]="last" class="dot" />
+            <text [attr.x]="d.x" [attr.y]="d.y - 12" text-anchor="middle" class="val" [class.strong]="last">{{ d.value }}</text>
+          }
+          <text [attr.x]="d.x" y="196" text-anchor="middle" class="axis">{{ last ? 'Esta' : d.label }}</text>
+        }
+      </svg>
+    </figure>
+  </section>
+
+  <section class="panel kpis" aria-label="Visitas por estado">
+    @for (k of kpis(); track k.key) {
+      <div class="kpi">
+        <span class="kpi-label"><i [style.background]="k.color"></i>{{ k.label }}</span>
+        <div class="kpi-row">
+          <span class="kpi-value num">{{ k.value }}</span>
+          <app-sparkline [values]="k.spark" [color]="k.sparkColor" />
+        </div>
+        <span class="kpi-delta" [attr.data-tone]="k.tone"><span class="num">{{ deltaText(k.delta) }}</span> {{ comparison() }}</span>
+      </div>
+    }
+  </section>
+
+  <div class="grid3">
+    <section class="panel">
+      <div class="panel-head"><h2>Del agendamiento a la puerta</h2><span class="muted">{{ rangeLabel() }}</span></div>
+      <div class="panel-body funnel">
+        @for (f of data.funnel; track f.label; let first = $first; let last = $last) {
+          <div class="step">
+            <div class="step-text">
+              <span>{{ f.label }}</span>
+              <span><strong class="num">{{ f.value }}</strong>
+                @if (!first && f.conversion !== null) { <span class="muted num">{{ f.conversion }} %</span> }</span>
+            </div>
+            <div class="bar"><div [class.present]="last"
+                 [style.width.%]="data.funnel[0].value ? (f.value * 100) / data.funnel[0].value : 0"></div></div>
+          </div>
+        }
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Presencia por zona</h2><span class="muted">Últimos 28 días</span></div>
+      <div class="panel-body zones">
+        @for (z of data.presenceByZone; track z.zone) {
+          <div class="zone">
+            <div class="step-text"><span>{{ z.zoneLabel }}</span><strong class="num">{{ z.presence === null ? 'Sin datos' : z.presence + ' %' }}</strong></div>
+            <div class="bar goal-mark"><div [style.width.%]="z.presence ?? 0" [style.background]="presenceTone(z.presence)"></div></div>
+          </div>
+        }
+        <p class="muted">La marca ámbar es la meta de 80 %.</p>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Clientes por idioma</h2><span class="muted">Últimos 28 días</span></div>
+      <div class="panel-body">
+        <div class="stack" role="img" [attr.aria-label]="'Español, quechua e inglés sobre ' + languageTotal() + ' clientes'">
+          @for (l of data.languages; track l.language; let i = $index) {
+            <span [style.flex-grow]="l.customers" [attr.data-i]="i"></span>
+          }
+        </div>
+        <ul class="legend">
+          @for (l of data.languages; track l.language; let i = $index) {
+            <li><i [attr.data-i]="i"></i>{{ l.label }}<strong class="num">{{ l.percent }} %</strong><span class="muted num">{{ l.customers }}</span></li>
+          }
+        </ul>
+        <p class="muted">Úsalo para decidir qué técnicos asignar: quechua e inglés necesitan técnicos que los hablen.</p>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <div class="panel-head"><h2>Rendimiento por técnico</h2><span class="muted">Toca un título para ordenar</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            @for (c of columns; track c.key) {
+              <th [attr.aria-sort]="ariaSort(c.key)" [class.numeric]="c.key !== 'fullName'">
+                <button type="button" (click)="sortBy(c.key)">
+                  {{ c.label }}
+                  <span aria-hidden="true" class="arrow">{{ sortKey() === c.key ? (sortDir() === 1 ? '↑' : '↓') : '' }}</span>
+                </button>
+              </th>
+            }
+            <th class="numeric">Hoy</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (t of technicians(); track t.technicianId) {
+            <tr>
+              <td>
+                <span class="person">
+                  <span class="avatar">{{ t.initials }}</span>
+                  <span><strong>{{ t.fullName }}</strong><span class="muted">{{ t.languages.join(', ') }} en {{ t.zoneLabel }}</span></span>
+                </span>
+              </td>
+              <td class="numeric num">{{ t.attended }}</td>
+              <td class="numeric num">{{ t.pending }}</td>
+              <td class="numeric num">{{ t.rescheduled }}</td>
+              <td class="numeric num">{{ t.absent }}</td>
+              <td class="numeric">
+                <span class="pres">
+                  <span class="bar goal-mark small"><span [style.width.%]="t.presence ?? 0" [style.background]="presenceTone(t.presence)"></span></span>
+                  <strong class="num">{{ t.presence === null ? '—' : t.presence + ' %' }}</strong>
+                </span>
+              </td>
+              <td class="numeric num">{{ t.visitsToday }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7"><app-empty-state title="Sin técnicos" text="Registra técnicos para ver su rendimiento." /></td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+} @else if (!store.error()) {
+  <div class="loading">
+    <div class="skeleton" style="height: 300px"></div>
+    <div class="skeleton" style="height: 120px"></div>
+  </div>
+}

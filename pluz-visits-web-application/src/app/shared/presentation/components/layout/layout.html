@@ -1,0 +1,36 @@
+<div class="shell">
+  <aside class="rail">
+    <a class="brand" routerLink="/resumen">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M18 5 9 18h6l-2 9 10-14h-6z" fill="currentColor"/></svg></span>
+      <span class="brand-text"><strong>Pluz Energía</strong><span>Contratista Lima 1</span></span>
+    </a>
+
+    <nav aria-label="Secciones del panel">
+      @for (item of nav; track item.path) {
+        <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path [attr.d]="item.icon" /></svg>
+          <span class="label">{{ item.label }}</span>
+          @if (item.badge && appointments.unassignedCount() > 0) {
+            <span class="badge num" [attr.aria-label]="appointments.unassignedCount() + ' citas sin técnico'">
+              {{ appointments.unassignedCount() }}
+            </span>
+          }
+        </a>
+      }
+    </nav>
+
+    @if (iam.currentUser(); as user) {
+      <div class="me">
+        <span class="avatar" aria-hidden="true">{{ initials(user.fullName) }}</span>
+        <span class="who"><strong>{{ user.fullName }}</strong><span>Coordinador de rutas</span></span>
+        <button class="out" type="button" (click)="iam.signOut()" aria-label="Cerrar sesión" title="Cerrar sesión">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" /></svg>
+        </button>
+      </div>
+    }
+  </aside>
+
+  <main class="content">
+    <router-outlet />
+  </main>
+</div>

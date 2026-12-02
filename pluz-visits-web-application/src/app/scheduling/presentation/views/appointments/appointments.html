@@ -1,0 +1,125 @@
+<header class="page-head">
+  <div>
+    <h1>Citas por asignar</h1>
+    <p>El asistente de WhatsApp ya confirmó fecha y horario con el cliente. Elige el técnico; el cliente recibe su nombre al instante.</p>
+  </div>
+</header>
+
+@if (store.lastAssignment(); as last) {
+  <section class="sent" role="status" aria-live="polite">
+    <div class="sent-text">
+      <strong>{{ last.appointment.technicianName }} quedó asignado a {{ last.appointment.customer.fullName }}.</strong>
+      <span>La visita aparece en su ruta y se reordena sola. Este es el WhatsApp que recibió el cliente:</span>
+    </div>
+    @if (last.message) {
+      <blockquote class="bubble">{{ last.message }}</blockquote>
+    }
+    <div class="sent-actions">
+      <a class="btn btn-secondary btn-sm" routerLink="/rutas">Ver en rutas</a>
+      <button type="button" class="btn btn-ghost btn-sm" (click)="store.dismissLastAssignment()">Cerrar</button>
+    </div>
+  </section>
+}
+
+@if (store.error(); as error) {
+  <p class="alert alert-error" role="alert">{{ error }}</p>
+}
+
+<section class="toolbar" aria-label="Filtros">
+  <label class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+    <span class="sr-only">Buscar cliente</span>
+    <input type="search" placeholder="Buscar cliente, dirección o solicitud" [ngModel]="store.search()" (ngModelChange)="store.search.set($event)" />
+  </label>
+  <div class="filter">
+    <span class="muted">Zona</span>
+    <div class="segmented" role="group" aria-label="Filtrar por zona">
+      <button type="button" [attr.aria-pressed]="!store.zone()" (click)="store.zone.set(null)">Todas</button>
+      @for (z of zones; track z.code) {
+        <button type="button" [attr.aria-pressed]="store.zone() === z.code" (click)="store.zone.set(z.code)">{{ z.label }}</button>
+      }
+    </div>
+  </div>
+  <div class="filter">
+    <span class="muted">Idioma</span>
+    <div class="segmented" role="group" aria-label="Filtrar por idioma">
+      <button type="button" [attr.aria-pressed]="!store.language()" (click)="store.language.set(null)">Todos</button>
+      @for (l of languages; track l.code) {
+        <button type="button" [attr.aria-pressed]="store.language() === l.code" (click)="store.language.set(l.code)">{{ l.label }}</button>
+      }
+    </div>
+  </div>
+</section>
+
+<section class="panel list">
+  @if (!store.loaded()) {
+    @for (i of [1, 2, 3]; track i) { <div class="skeleton row-skeleton"></div> }
+  } @else {
+    @for (group of groups(); track group.date) {
+      <div class="day">
+        <h2>{{ group.title }}</h2>
+        <span class="muted num">{{ group.items.length }} {{ group.items.length === 1 ? 'cita' : 'citas' }}</span>
+      </div>
+      @for (a of group.items; track a.id) {
+        <article class="row" [attr.aria-label]="'Cita de ' + a.customer.fullName">
+          <div class="who">
+            <span class="avatar" [style.border-color]="zoneColor(a.address.zone)">{{ initials(a.customer.fullName) }}</span>
+            <div>
+              <strong>{{ a.customer.fullName }}</strong>
+              <span class="muted">{{ a.address.street }}{{ a.address.district ? ', ' + a.address.district : '' }}</span>
+            </div>
+          </div>
+          <div class="when">
+            <strong class="num">{{ windowLabel(a.windowStart, a.windowEnd) }}</strong>
+            <span class="muted">{{ a.requestNumber }}</span>
+          </div>
+          <div class="meta">
+            <span class="tag zone" [style.color]="zoneColor(a.address.zone)">{{ a.address.zoneLabel }}</span>
+            <span class="tag" [class.lang-special]="a.customer.language !== 'ESPANOL'">{{ a.customer.languageLabel }}</span>
+            <span class="tag" [class.photos-ok]="a.photosSummary === 'Fotos listas'">{{ a.photosSummary }}</span>
+            @if (a.status === 'REPROGRAMADO') { <app-status-chip [status]="a.status" /> }
+          </div>
+          <app-technician-picker class="picker"
+                                 [options]="store.suggestions()[a.id]"
+                                 [selectedId]="store.selected()[a.id]"
+                                 [customerLanguage]="a.customer.languageLabel"
+                                 [disabled]="store.assigning() === a.id"
+                                 (picked)="store.select(a.id, $event)" />
+          <button type="button" class="btn btn-primary assign" (click)="assign(a)"
+                  [disabled]="!store.selected()[a.id] || store.assigning() !== null">
+            {{ store.assigning() === a.id ? 'Asignando…' : 'Asignar' }}
+          </button>
+        </article>
+      }
+    } @empty {
+      @if (hasFilters()) {
+        <app-empty-state title="No hay citas con esos filtros" text="Prueba con otra zona o idioma.">
+          <button type="button" class="btn btn-secondary btn-sm" (click)="clearFilters()">Quitar filtros</button>
+        </app-empty-state>
+      } @else {
+        <app-empty-state title="Todas las citas tienen técnico"
+                         text="Cuando el asistente confirme una nueva cita aparecerá aquí. La lista se actualiza sola." />
+      }
+    }
+  }
+</section>
+
+<section class="panel">
+  <div class="panel-head">
+    <h2>Clientes no contactados</h2>
+    <span class="muted">No respondieron en 3 días. El asistente les ofreció estas fechas (ronda 2).</span>
+  </div>
+  <div class="panel-body nc">
+    @for (a of store.notContacted(); track a.id) {
+      <div class="nc-row">
+        <strong>{{ a.customer.fullName }}</strong>
+        <span class="tag zone" [style.color]="zoneColor(a.address.zone)">{{ a.address.zoneLabel }}</span>
+        <span class="tag" [class.lang-special]="a.customer.language !== 'ESPANOL'">{{ a.customer.languageLabel }}</span>
+        <span class="dates">{{ a.offeredDates }}</span>
+        <app-status-chip [status]="a.status" />
+      </div>
+    } @empty {
+      <p class="muted">Todos los clientes respondieron.</p>
+    }
+  </div>
+</section>

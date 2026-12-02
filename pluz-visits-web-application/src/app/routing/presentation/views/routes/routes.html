@@ -1,0 +1,105 @@
+<header class="page-head">
+  <div>
+    <h1>Rutas del día</h1>
+    <p>
+      {{ dateTitle() }}.
+      @if (store.loaded()) {
+        <span class="num">{{ store.totals().stops }}</span> visitas,
+        <span class="num">{{ store.totals().closed }}</span> cerradas,
+        <span class="num">{{ store.totals().started }}</span> de <span class="num">{{ store.totals().technicians }}</span> técnicos en ruta.
+      }
+    </p>
+  </div>
+  <div class="page-actions">
+    <div class="datenav" role="group" aria-label="Cambiar día">
+      <button type="button" class="btn btn-secondary btn-sm" (click)="shift(-1)" aria-label="Día anterior">‹</button>
+      <button type="button" class="btn btn-secondary btn-sm" (click)="goToday()" [disabled]="isToday()">Hoy</button>
+      <button type="button" class="btn btn-secondary btn-sm" (click)="shift(1)" aria-label="Día siguiente">›</button>
+    </div>
+  </div>
+</header>
+
+@if (store.error(); as error) {
+  <p class="alert alert-error" role="alert">{{ error }}</p>
+}
+
+<div class="board">
+  <section class="routes" aria-label="Rutas por técnico">
+    @for (route of store.routes(); track route.technicianId) {
+      <article class="route" [class.focused]="store.focusedTechnicianId() === route.technicianId"
+               [style.--route]="colors()[route.technicianId]">
+        <button type="button" class="route-head" (click)="focus(route)"
+                [attr.aria-pressed]="store.focusedTechnicianId() === route.technicianId">
+          <span class="swatch" aria-hidden="true"></span>
+          <span class="route-name">
+            <strong>{{ route.technicianName }}</strong>
+            <span class="muted">{{ route.zoneLabel }}, {{ route.languages.join(' y ').toLowerCase() }}</span>
+          </span>
+          <span class="route-state" [class.live]="route.started && route.closedStops < route.totalStops">{{ routeState(route) }}</span>
+        </button>
+        <div class="progress" aria-hidden="true"><span [style.width.%]="progress(route)"></span></div>
+
+        <ol class="stops">
+          @for (stop of route.stops; track stop.appointmentId) {
+            <li [id]="'stop-' + stop.appointmentId" [class.closed]="isClosed(stop.status)" [class.current]="stop.current && route.started">
+              <span class="node num" [attr.data-status]="stop.status">{{ stop.order }}</span>
+              <div class="stop-body">
+                <div class="stop-line">
+                  <strong>{{ stop.customerName }}</strong>
+                  <app-status-chip [status]="stop.status" [label]="stop.onTheWay ? 'En camino' : stop.statusLabel" />
+                </div>
+                <span class="muted">{{ stopTime(stop) }}</span>
+                <span class="muted addr">{{ stop.street }}{{ stop.district ? ', ' + stop.district : '' }}</span>
+              </div>
+            </li>
+          }
+        </ol>
+      </article>
+    } @empty {
+      @if (store.loaded()) {
+        <div class="panel"><app-empty-state title="No hay visitas asignadas este día"
+          text="Asigna técnicos en Citas por asignar y sus rutas aparecerán aquí, ya ordenadas." /></div>
+      } @else {
+        @for (i of [1, 2]; track i) { <div class="skeleton" style="height: 220px"></div> }
+      }
+    }
+  </section>
+
+  <section class="side">
+    <div class="panel map-panel">
+      <app-route-map [routes]="store.routes()" [colors]="colors()" [focusedTechnicianId]="store.focusedTechnicianId()"
+                     (stopSelected)="scrollToStop($event)" />
+      <p class="map-legend">
+        <span><i class="lg base"></i>Base del técnico</span>
+        <span><i class="lg ring"></i>Parada a la que va</span>
+        <span><i class="lg dot ok"></i>Atendido</span>
+        <span><i class="lg dot abs"></i>Ausente</span>
+        <span><i class="lg dash"></i>Ruta sin iniciar</span>
+      </p>
+    </div>
+
+    <div class="two">
+      <section class="panel">
+        <div class="panel-head"><h2>Cambios automáticos</h2></div>
+        <div class="panel-body changes">
+          @for (c of store.changes(); track c.id) {
+            <div class="change">
+              <div class="change-head">
+                <app-status-chip [status]="c.kind === 'CANCELLED' ? 'CANCELADO' : 'REPROGRAMADO'"
+                                 [label]="c.kind === 'CANCELLED' ? 'Cancelación' : c.kind === 'REASSIGNED' ? 'Reasignación' : 'Reprogramación'" />
+                <time class="muted num">{{ instantTime(c.createdAt) }}</time>
+              </div>
+              <p>{{ c.message }}</p>
+            </div>
+          } @empty {
+            <p class="muted">Sin cambios este día. Si un cliente reprograma o cancela, la ruta del técnico se reordena sola y lo verás aquí.</p>
+          }
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>WhatsApp enviados a clientes</h2></div>
+        <div class="panel-body"><app-messages-feed [messages]="store.messages()" /></div>
+      </section>
+    </div>
+  </section>
+</div>

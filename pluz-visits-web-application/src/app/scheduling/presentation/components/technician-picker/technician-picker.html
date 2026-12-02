@@ -1,0 +1,34 @@
+<button type="button" class="trigger" (click)="toggle()" [disabled]="disabled() || !options()"
+        aria-haspopup="listbox" [attr.aria-expanded]="open()">
+  @if (selected(); as s) {
+    <span class="avatar">{{ s.initials }}</span>
+    <span class="name">
+      <strong>{{ s.fullName }}</strong>
+      <span class="why">{{ s.speaksCustomerLanguage ? 'Habla ' + customerLanguage().toLowerCase() : s.languages.join(', ') }}, {{ s.visitsThatDay }} {{ s.visitsThatDay === 1 ? 'visita' : 'visitas' }} ese día</span>
+    </span>
+    @if (s.recommended) { <span class="suggested">Sugerido</span> }
+  } @else {
+    <span class="name"><span class="why">{{ options() ? 'Elige un técnico' : 'Buscando técnicos…' }}</span></span>
+  }
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+</button>
+
+@if (open()) {
+  <div class="pop" role="listbox" aria-label="Técnicos ordenados por idioma, zona y carga">
+    <p class="pop-head">Ordenados por idioma, zona y visitas del día</p>
+    @for (o of options(); track o.technicianId) {
+      <button type="button" role="option" class="option" [attr.aria-selected]="o.technicianId === selectedId()" (click)="choose(o)">
+        <span class="avatar">{{ o.initials }}</span>
+        <span class="name">
+          <strong>{{ o.fullName }}</strong>
+          <span class="reasons">
+            <span [class.ok]="o.speaksCustomerLanguage">{{ o.speaksCustomerLanguage ? 'Habla ' + customerLanguage().toLowerCase() : 'No habla ' + customerLanguage().toLowerCase() }}</span>
+            <span [class.ok]="o.sameZone">{{ o.sameZone ? 'Misma zona' : o.zoneLabel }}</span>
+            <span>{{ o.visitsThatDay }} {{ o.visitsThatDay === 1 ? 'visita' : 'visitas' }}</span>
+          </span>
+        </span>
+        @if (o.recommended) { <span class="suggested">Sugerido</span> }
+      </button>
+    }
+  </div>
+}

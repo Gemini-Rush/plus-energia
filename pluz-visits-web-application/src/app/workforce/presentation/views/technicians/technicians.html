@@ -1,0 +1,66 @@
+<header class="page-head">
+  <div>
+    <h1>Técnicos</h1>
+    <p>{{ technicians().length }} técnicos del contratista. Presencia de esta semana y ruta de hoy.</p>
+  </div>
+</header>
+
+@if (error(); as e) { <p class="alert alert-error" role="alert">{{ e }}</p> }
+
+<div class="layout">
+  <section class="roster" aria-label="Lista de técnicos">
+    @for (t of technicians(); track t.id) {
+      <button type="button" class="tech" [class.on]="selectedId() === t.id" (click)="select(t)"
+              [attr.aria-pressed]="selectedId() === t.id" [style.--zone]="zoneColor(t.zone)">
+        <span class="avatar">{{ t.initials }}</span>
+        <span class="info">
+          <strong>{{ t.fullName }}</strong>
+          <span class="zone">{{ t.zoneLabel }}</span>
+          <span class="langs">@for (l of t.languages; track l.code) {<span class="tag">{{ l.label }}</span>}</span>
+        </span>
+        <span class="stats">
+          <span><strong class="num">{{ performance()[t.id]?.visitsToday ?? 0 }}</strong><span class="muted">hoy</span></span>
+          <span>
+            <strong class="num">{{ performance()[t.id]?.presence === null || performance()[t.id]?.presence === undefined ? '—' : performance()[t.id]!.presence + ' %' }}</strong>
+            <span class="muted">presencia</span>
+          </span>
+        </span>
+      </button>
+    } @empty {
+      @if (loaded()) { <app-empty-state title="Sin técnicos registrados" /> }
+      @else { @for (i of [1, 2, 3, 4]; track i) { <div class="skeleton" style="height: 76px"></div> } }
+    }
+  </section>
+
+  <section class="detail panel" aria-live="polite">
+    @if (selected(); as t) {
+      <div class="panel-head">
+        <h2>Ruta de hoy de {{ t.fullName }}</h2>
+        @if (route(); as r) {
+          <span class="muted">{{ r.started ? 'En ruta' : 'Sin iniciar' }}, {{ r.closedStops }} de {{ r.totalStops }} cerradas</span>
+        }
+      </div>
+      <div class="panel-body">
+        @if (route(); as r) {
+          @if (r.stops.length) {
+            <app-route-map class="mini" [routes]="[r]" [colors]="routeColors()" />
+            <ol class="list">
+              @for (s of r.stops; track s.appointmentId) {
+                <li>
+                  <span class="n num" [style.background]="zoneColor(t.zone)">{{ s.order }}</span>
+                  <span class="txt"><strong>{{ s.customerName }}</strong>
+                    <span class="muted">{{ windowLabel(s.windowStart, s.windowEnd) }}{{ s.estimatedArrival && s.status !== 'ATENDIDO' && s.status !== 'AUSENTE' ? ', llegada ' + time12(s.estimatedArrival) : '' }}</span></span>
+                  <app-status-chip [status]="s.status" [label]="s.onTheWay ? 'En camino' : s.statusLabel" />
+                </li>
+              }
+            </ol>
+          } @else {
+            <app-empty-state title="Sin visitas hoy" text="Asígnale citas desde Citas por asignar." />
+          }
+        } @else {
+          <div class="skeleton" style="height: 280px"></div>
+        }
+      </div>
+    }
+  </section>
+</div>
