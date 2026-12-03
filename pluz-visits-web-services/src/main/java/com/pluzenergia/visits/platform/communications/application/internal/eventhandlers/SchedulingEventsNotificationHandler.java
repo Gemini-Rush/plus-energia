@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 
 /** Sends the WhatsApp messages the customer receives along the visit lifecycle. */
 @Component
@@ -64,7 +65,12 @@ public class SchedulingEventsNotificationHandler {
     public void on(TechnicianOnTheWayEvent event) {
         var a = appointment(event.appointmentId());
         var name = workforceContextFacade.fetchTechnician(event.technicianId()).map(TechnicianSnapshot::fullName).orElse("Tu técnico");
-        notify(a, NotificationKind.ON_THE_WAY, MessageTemplates.onTheWay(name, event.etaMinutes(), a.visitCode()));
+        var data = new LinkedHashMap<String, Object>();
+        data.put("visitCode", a.visitCode());
+        data.put("etaMinutes", event.etaMinutes());
+        data.put("technicianName", name);
+        commandService.handle(new NotifyCustomerCommand(a.id(), NotificationKind.ON_THE_WAY,
+                MessageTemplates.onTheWay(name, event.etaMinutes(), a.visitCode()), data));
     }
 
     @TransactionalEventListener

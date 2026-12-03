@@ -1,0 +1,16 @@
+# Núcleo (versiones probadas el 29/11/2026; las mismas que la referencia pluz-agentes)
+langgraph==1.2.24
+langchain==1.5.2
+langchain-core==1.8.5
+fastapi==0.165.0
+uvicorn==0.54.0
+httpx==0.29.0
+pydantic==2.13.5
+python-dotenv==1.2.3
+pytest==9.2.0
+
+# Proveedores: instala solo el que uses
+langchain-groq==1.2.1            # gratis: console.groq.com
+langchain-google-genai==4.5.3    # gratis: aistudio.google.com (visión para fotos)
+langchain-ollama==1.2.0          # gratis y local: ollama.com
+langchain-anthropic==1.7.13      # Claude Haiku 5.5 (de pago, para la demo final)

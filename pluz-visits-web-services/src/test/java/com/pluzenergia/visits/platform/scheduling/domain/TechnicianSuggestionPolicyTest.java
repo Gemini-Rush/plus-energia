@@ -16,7 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TechnicianSuggestionPolicyTest {
 
     private static TechnicianSnapshot tech(long id, String name, Zone zone, Language... languages) {
-        return new TechnicianSnapshot(id, name, id, 1L, zone, EnumSet.copyOf(List.of(languages)), new GeoLocation(-12, -77));
+        return new TechnicianSnapshot(id, name, id, 1L, zone, EnumSet.copyOf(List.of(languages)), new GeoLocation(-12.0, -77.0));
     }
 
     @Test

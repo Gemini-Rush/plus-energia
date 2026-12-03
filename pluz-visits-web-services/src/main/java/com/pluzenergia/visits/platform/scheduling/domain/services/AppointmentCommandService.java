@@ -14,4 +14,5 @@ public interface AppointmentCommandService {
     Appointment handle(ConfirmVisitCodeCommand command);
     Appointment handle(CompleteVisitCommand command);
     Appointment handle(MarkCustomerAbsentCommand command);
+    Appointment handle(UpdateAppointmentAddressCommand command);
 }

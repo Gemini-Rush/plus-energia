@@ -131,15 +131,39 @@ class AppointmentTest {
 
     @Test
     void photosSummaryTellsTheTechnicianWhatIsMissing() {
-        assertThat(appointment.photosSummary()).isEqualTo("Fotos pendientes");
-        appointment.registerPhoto(new com.pluzenergia.visits.platform.scheduling.domain.model.entities.PhotoEvidence(
-                PhotoType.FACHADA, PhotoReviewStatus.REVISADA_IA, null, null, NOW));
-        assertThat(appointment.photosSummary()).isEqualTo("Falta 1 foto");
-        appointment.registerPhoto(new com.pluzenergia.visits.platform.scheduling.domain.model.entities.PhotoEvidence(
-                PhotoType.MEDIDOR, PhotoReviewStatus.RECHAZADA_IA, null, "Medidor tapado", NOW));
-        assertThat(appointment.photosSummary()).isEqualTo("Falta 1 foto");
+        assertThat(appointment.photosSummary()).isEqualTo("Falta la foto de la fachada");
         appointment.registerPhoto(new com.pluzenergia.visits.platform.scheduling.domain.model.entities.PhotoEvidence(
                 PhotoType.MEDIDOR, PhotoReviewStatus.REVISADA_IA, null, null, NOW));
+        assertThat(appointment.photosSummary()).isEqualTo("Falta la foto de la fachada");
+        appointment.registerPhoto(new com.pluzenergia.visits.platform.scheduling.domain.model.entities.PhotoEvidence(
+                PhotoType.FACHADA, PhotoReviewStatus.RECHAZADA_IA, null, "Fachada borrosa", NOW));
+        assertThat(appointment.photosSummary()).isEqualTo("Falta la foto de la fachada");
+        appointment.registerPhoto(new com.pluzenergia.visits.platform.scheduling.domain.model.entities.PhotoEvidence(
+                PhotoType.FACHADA, PhotoReviewStatus.REVISADA_IA, null, null, NOW));
         assertThat(appointment.photosSummary()).isEqualTo("Fotos listas");
+    }
+
+    @Test
+    void assistantCorrectsReferenceAndLocationButKeepsTheStreet() {
+        appointment.updateAddressDetails("Portón negro, al lado de la bodega", -11.98, -77.06);
+        assertThat(appointment.getAddress().reference()).isEqualTo("Portón negro, al lado de la bodega");
+        assertThat(appointment.getLocation().latitude()).isEqualTo(-11.98);
+        assertThat(appointment.getLocation().longitude()).isEqualTo(-77.06);
+        assertThat(appointment.getAddress().street()).isEqualTo("Av. Los Pinos 214");
+    }
+
+    @Test
+    void correctionNeedsLatitudeAndLongitudeTogetherAndSomethingToChange() {
+        assertThatThrownBy(() -> appointment.updateAddressDetails(null, -11.98, null))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("juntas");
+        assertThatThrownBy(() -> appointment.updateAddressDetails(null, null, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void addressCannotBeCorrectedOnceTheAppointmentIsClosed() {
+        appointment.cancel();
+        assertThatThrownBy(() -> appointment.updateAddressDetails("Otra referencia", null, null))
+                .isInstanceOf(BusinessRuleViolationException.class);
     }
 }

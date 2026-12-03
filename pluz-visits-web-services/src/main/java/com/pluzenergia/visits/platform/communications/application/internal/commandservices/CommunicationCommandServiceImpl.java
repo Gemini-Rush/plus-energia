@@ -1,5 +1,6 @@
 package com.pluzenergia.visits.platform.communications.application.internal.commandservices;
 
+import com.pluzenergia.visits.platform.communications.application.internal.outboundservices.messaging.OutgoingWhatsApp;
 import com.pluzenergia.visits.platform.communications.application.internal.outboundservices.messaging.WhatsAppGateway;
 import com.pluzenergia.visits.platform.communications.domain.model.aggregates.ConversationMessage;
 import com.pluzenergia.visits.platform.communications.domain.model.aggregates.CustomerNotification;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @Transactional
@@ -57,7 +59,8 @@ public class CommunicationCommandServiceImpl implements CommunicationCommandServ
     @Override
     public CustomerNotification handle(NotifyCustomerCommand command) {
         var appointment = appointment(command.appointmentId());
-        whatsAppGateway.send(appointment.customerPhone(), command.body());
+        whatsAppGateway.send(new OutgoingWhatsApp(appointment.customerPhone(), command.body(), appointment.id(),
+                command.kind().name(), OutgoingWhatsApp.ORIGIN_PLUZ, command.data()));
         return notificationRepository.save(new CustomerNotification(appointment.id(), appointment.contractorId(),
                 appointment.attendeeName(), appointment.customerPhone(), command.kind(), command.body(), clock.instant()));
     }
@@ -73,7 +76,8 @@ public class CommunicationCommandServiceImpl implements CommunicationCommandServ
         var created = new ArrayList<ConversationMessage>();
         created.add(messageRepository.save(new ConversationMessage(appointment.id(), MessageSender.TECHNICIAN,
                 command.text(), clock.instant())));
-        whatsAppGateway.send(appointment.customerPhone(), command.text());
+        whatsAppGateway.send(new OutgoingWhatsApp(appointment.customerPhone(), command.text(), appointment.id(),
+                OutgoingWhatsApp.TECHNICIAN_CHAT, OutgoingWhatsApp.ORIGIN_TECHNICIAN, Map.of()));
 
         var technicianName = workforceContextFacade.fetchTechnician(command.technicianId())
                 .map(TechnicianSnapshot::fullName).orElse("El técnico");

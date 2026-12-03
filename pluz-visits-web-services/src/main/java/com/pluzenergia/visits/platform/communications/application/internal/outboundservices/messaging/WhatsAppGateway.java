@@ -2,5 +2,5 @@ package com.pluzenergia.visits.platform.communications.application.internal.outb
 
 /** Port to the official WhatsApp account of Pluz. */
 public interface WhatsAppGateway {
-    void send(String phone, String body);
+    void send(OutgoingWhatsApp message);
 }

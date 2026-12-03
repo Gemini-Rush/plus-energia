@@ -169,6 +169,22 @@ public class Appointment extends AuditableAbstractAggregateRoot<Appointment> {
         photos.add(photo);
     }
 
+    /**
+     * The customer says the technician is not at the right house ("no es ahí"): the reference and/or the
+     * location are corrected. Allowed until the appointment is closed. Latitude and longitude go together.
+     */
+    public void updateAddressDetails(String newReference, Double latitude, Double longitude) {
+        if (status.isClosed()) throw new BusinessRuleViolationException("La cita ya está cerrada, no se puede corregir la dirección");
+        if ((latitude == null) != (longitude == null)) throw new IllegalArgumentException("Latitud y longitud deben enviarse juntas");
+        if (newReference == null && latitude == null) throw new IllegalArgumentException("Indica una referencia o una ubicación");
+        if (newReference != null) {
+            var reference = newReference.isBlank() ? null : newReference.trim();
+            if (reference != null && reference.length() > 200) throw new IllegalArgumentException("La referencia supera los 200 caracteres");
+            this.address = new ServiceAddress(address.street(), reference, address.district(), address.zone());
+        }
+        if (latitude != null) this.location = new GeoLocation(latitude, longitude);
+    }
+
     // ----- Contractor actions --------------------------------------------------------------------------------
 
     /** Contractor assigns (or reassigns) a technician. Only confirmed or rescheduled appointments can be assigned. */
@@ -261,14 +277,12 @@ public class Appointment extends AuditableAbstractAggregateRoot<Appointment> {
         return photos.stream().anyMatch(p -> p.getType() == type && p.isAccepted());
     }
 
-    /** Short summary for the technician: "Fotos listas", "Falta 1 foto" or "Fotos pendientes". */
+    /**
+     * Short summary for the technician. Only the facade photo is required: "Fotos listas" once it is accepted,
+     * "Falta la foto de la fachada" otherwise. A meter photo is still accepted but does not count here.
+     */
     public String photosSummary() {
-        int accepted = (hasAcceptedPhoto(PhotoType.FACHADA) ? 1 : 0) + (hasAcceptedPhoto(PhotoType.MEDIDOR) ? 1 : 0);
-        return switch (accepted) {
-            case 2 -> "Fotos listas";
-            case 1 -> "Falta 1 foto";
-            default -> "Fotos pendientes";
-        };
+        return hasAcceptedPhoto(PhotoType.FACHADA) ? "Fotos listas" : "Falta la foto de la fachada";
     }
 
     /** Domain events registered and not yet published (read-only view, used by tests). */

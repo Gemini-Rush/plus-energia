@@ -118,6 +118,13 @@ public class AppointmentCommandServiceImpl implements AppointmentCommandService 
         return appointmentRepository.save(appointment);
     }
 
+    @Override
+    public Appointment handle(UpdateAppointmentAddressCommand command) {
+        var appointment = find(command.appointmentId());
+        appointment.updateAddressDetails(command.reference(), command.latitude(), command.longitude());
+        return appointmentRepository.save(appointment);
+    }
+
     private Appointment find(Long id) {
         return appointmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Cita no encontrada: " + id));

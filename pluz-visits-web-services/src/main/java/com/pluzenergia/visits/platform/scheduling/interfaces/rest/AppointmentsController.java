@@ -178,6 +178,16 @@ public class AppointmentsController {
         return ResponseEntity.ok(toResource(actor, appointment));
     }
 
+    @Operation(summary = "Corrects the reference and/or the location while the appointment is not closed (assistant, 'no es ahí')")
+    @PatchMapping(value = "/{appointmentId}/address", consumes = APPLICATION_JSON_VALUE)
+    @PreAuthorize("hasRole('ASSISTANT')")
+    public ResponseEntity<AppointmentResource> updateAddress(@PathVariable Long appointmentId,
+                                                             @RequestBody UpdateAddressResource resource) {
+        var appointment = commandService.handle(new UpdateAppointmentAddressCommand(appointmentId, resource.reference(),
+                resource.latitude(), resource.longitude()));
+        return ResponseEntity.ok(toResource(workforceContextFacade.currentActor(), appointment));
+    }
+
     private AppointmentResource toResource(ActorContext actor, Appointment appointment) {
         Function<Long, String> names = actor.contractorId() != null ? technicianNames(actor)
                 : id -> workforceContextFacade.fetchTechnician(id).map(TechnicianSnapshot::fullName).orElse(null);

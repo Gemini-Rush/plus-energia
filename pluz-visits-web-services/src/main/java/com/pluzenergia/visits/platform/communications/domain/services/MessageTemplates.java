@@ -37,7 +37,9 @@ public final class MessageTemplates {
     }
 
     public static String technicianAssigned(String date, String window, String technician, String languages) {
-        return "Tu visita fue asignada. " + capitalize(date) + ", de " + window + ". Te atenderá " + technician
+        var when = capitalize(date) + ", de " + window;
+        // The window may already end with a period ("11:00 a. m."): do not write "a. m.."
+        return "Tu visita fue asignada. " + (when.endsWith(".") ? when + " " : when + ". ") + "Te atenderá " + technician
                 + ", técnico de Pluz, que habla " + languages + ".";
     }
 

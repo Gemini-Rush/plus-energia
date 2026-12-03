@@ -12,6 +12,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Clock;
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
@@ -189,6 +190,69 @@ class VisitFlowIntegrationTest {
 
     // ----------------------------------------------------------------------------------------------------
 
+    @Test
+    void assistantSeesFreeBlocksAndItsOwnBookingsReduceThem() throws Exception {
+        var monday = nextMonday(today.plusDays(7));
+        var before = block(slots(assistant, "PANAMERICANA", monday, 1), "09:00");
+
+        int id = createdBy(assistant, scheduleJson("Disponibilidad Prueba", monday, "09:00", "11:00"));
+        var during = slots(assistant, "PANAMERICANA", monday, 1);
+        assertThat(block(during, "09:00").get("booked")).isEqualTo(1);
+        assertThat(block(during, "09:00").get("capacity")).isEqualTo(before.get("capacity"));
+        assertThat(block(during, "11:00").get("booked")).isEqualTo(0);   // 11-13 does not overlap 9-11
+
+        call(patch("/api/v1/appointments/" + id + "/cancellation"), assistant, null).andExpect(status().isOk());
+        assertThat(block(slots(assistant, "PANAMERICANA", monday, 1), "09:00").get("booked")).isEqualTo(0);
+    }
+
+    @Test
+    void availabilityIsOnlyForTheAssistantAndSkipsWeekends() throws Exception {
+        var saturday = nextMonday(today.plusDays(7)).minusDays(2);
+        call(get("/api/v1/assistant/availability?zone=PANAMERICANA&from=" + saturday + "&days=2"), assistant, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(0)));
+        call(get("/api/v1/assistant/availability?zone=PANAMERICANA&from=" + saturday + "&days=2"), contractor, null)
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void assistantCorrectsTheAddressUntilTheVisitIsClosed() throws Exception {
+        int id = scheduleAndAssignToCarlos("Dirección Equivocada");
+        call(patch("/api/v1/appointments/" + id + "/address"), assistant,
+                "{\"reference\":\"Portón negro\",\"latitude\":-11.98,\"longitude\":-77.06}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.address.reference").value("Portón negro"))
+                .andExpect(jsonPath("$.address.latitude").value(-11.98))
+                .andExpect(jsonPath("$.address.street").value("Av. Prueba 123"));
+        call(patch("/api/v1/appointments/" + id + "/address"), assistant, "{\"latitude\":-11.98}")
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.message", containsString("juntas")));
+        call(patch("/api/v1/appointments/" + id + "/address"), contractor, "{\"reference\":\"Otra\"}")
+                .andExpect(status().isForbidden());
+        call(patch("/api/v1/appointments/" + id + "/cancellation"), assistant, null).andExpect(status().isOk());
+        call(patch("/api/v1/appointments/" + id + "/address"), assistant, "{\"reference\":\"Tarde\"}")
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void assistantFindsTheOpenAppointmentsOfAPhoneNewestFirst() throws Exception {
+        var phone = "900777001";
+        int older = createdBy(assistant, scheduleJson("Cliente Recurrente", phone, today.plusDays(7), "09:00", "11:00"));
+        int newer = createdBy(assistant, scheduleJson("Cliente Recurrente", phone, today.plusDays(8), "09:00", "11:00"));
+        call(get("/api/v1/assistant/appointments?phone=" + phone), assistant, null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(2)))
+                .andExpect(jsonPath("$[0].id").value(newer))
+                .andExpect(jsonPath("$[1].id").value(older))
+                .andExpect(jsonPath("$[0].visitCode", matchesPattern("\\d{4}")));
+
+        call(patch("/api/v1/appointments/" + older + "/cancellation"), assistant, null).andExpect(status().isOk());
+        call(get("/api/v1/assistant/appointments?phone=900-777-001"), assistant, null)
+                .andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].id").value(newer));
+        call(get("/api/v1/assistant/appointments?phone=" + phone), contractor, null).andExpect(status().isForbidden());
+    }
+
     private int scheduleAndAssignToCarlos(String name) throws Exception {
         var created = call(post("/api/v1/appointments"), assistant, scheduleJson(name, today, "17:00", "19:00"))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -215,11 +279,37 @@ class VisitFlowIntegrationTest {
     }
 
     private static String scheduleJson(String name, LocalDate date, String start, String end) {
+        return scheduleJson(name, "987111222", date, start, end);
+    }
+
+    private static String scheduleJson(String name, String phone, LocalDate date, String start, String end) {
         return """
-                {"customerName":"%s","customerPhone":"987111222","language":"ESPANOL",
+                {"customerName":"%s","customerPhone":"%s","language":"ESPANOL",
                  "street":"Av. Prueba 123","reference":"Casa celeste","district":"Los Olivos","zone":"PANAMERICANA",
                  "latitude":-11.99,"longitude":-77.065,"visitDate":"%s","windowStart":"%s","windowEnd":"%s"}
-                """.formatted(name, date, start, end);
+                """.formatted(name, phone, date, start, end);
+    }
+
+    private List<Map<String, Object>> slots(String token, String zone, LocalDate from, int days) throws Exception {
+        var body = call(get("/api/v1/assistant/availability?zone=" + zone + "&from=" + from + "&days=" + days), token, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$");
+    }
+
+    private static Map<String, Object> block(List<Map<String, Object>> slots, String start) {
+        return slots.stream().filter(s -> String.valueOf(s.get("windowStart")).startsWith(start)).findFirst().orElseThrow();
+    }
+
+    private int createdBy(String token, String json) throws Exception {
+        var body = call(post("/api/v1/appointments"), token, json).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.id");
+    }
+
+    private static LocalDate nextMonday(LocalDate from) {
+        var date = from;
+        while (date.getDayOfWeek() != DayOfWeek.MONDAY) date = date.plusDays(1);
+        return date;
     }
 
     private static String slotJson(LocalDate date, String start, String end) {
