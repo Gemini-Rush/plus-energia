@@ -88,6 +88,8 @@ public class DemoDataSeeder {
         var elena = technician(cid, "Elena Paucar", Zone.NORTE_CHICO, -11.4890, -77.2160, Language.ESPANOL, Language.QUECHUA);
         var ivan = technician(cid, "Iván Rojas", Zone.PANAMERICANA, -11.9420, -77.0640, Language.ESPANOL, Language.INGLES);
         var sonia = technician(cid, "Sonia Tito", Zone.COLONIAL, -12.0488, -77.0603, Language.ESPANOL);
+        // Technician only for demo tests: left out of the team so he starts with no past, today or upcoming visits.
+        technician(cid, "Tomás Prueba", Zone.PANAMERICANA, -11.9905, -77.0703, Language.ESPANOL, Language.QUECHUA);
         var team = List.of(carlos, diego, ruben, marta, jorge, elena, ivan, sonia);
 
         var today = LocalDate.now(clock);

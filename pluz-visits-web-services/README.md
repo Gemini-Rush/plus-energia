@@ -38,6 +38,7 @@ Con MySQL: `mvn spring-boot:run -Dspring-boot.run.profiles=mysql` (variables `DA
 | --- | --- |
 | `marco.lara` | Coordinador de rutas de Contratista Lima 1 (web) |
 | `carlos.ramos`, `diego.salas`, `ruben.castillo`, `marta.ccori`, `jorge.llanos`, `elena.paucar`, `ivan.rojas`, `sonia.tito` | Técnicos (app) |
+| `tomas.prueba` | Técnico (app): técnico de pruebas, sin visitas |
 | `asistente` | Cuenta de servicio del asistente de WhatsApp |
 
 María Quispe queda confirmada para hoy y sin técnico (su código de visita es `4827`), igual que en el prototipo.

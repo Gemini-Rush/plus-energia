@@ -181,7 +181,7 @@ class VisitFlowIntegrationTest {
         // The coordinator sees his technicians.
         call(get("/api/v1/technicians"), contractor, null)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(8)))
+                .andExpect(jsonPath("$", hasSize(9)))   // 8 of the team + Tomás Prueba (demo tests, no visits)
                 .andExpect(jsonPath("$[*].fullName", hasItem("Carlos Ramos")));
         call(get("/api/v1/technicians/me"), technician, null)
                 .andExpect(jsonPath("$.contractorName").value("Contratista Lima 1"))
