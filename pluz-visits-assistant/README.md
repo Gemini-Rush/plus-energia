@@ -199,6 +199,15 @@ scripts/demo_flujo.py  criterio de aceptación contra el backend real
 - El revisor de fotos no marca `REVISADA_IA` si no hubo modelo de visión: queda pendiente y se responde "Recibimos tu foto". La referencia lo marcaba igual.
 - Se añadió el guardarraíl de dígitos también a la redacción de la consulta (la referencia no lo tenía).
 
+## Revisor de fotos: errores del modelo de visión
+
+`app/vision.py` envuelve la llamada al modelo de visión:
+
+- Hasta 3 intentos, con esperas de 1 s y 2 s, solo ante errores temporales: 503 (saturado), 429 (límite de uso), timeouts y errores de conexión. Un 400/401/403/404 no se reintenta.
+- Si sigue fallando y existe `VISION_MODEL_RESPALDO`, un intento con ese modelo del mismo proveedor (también tras un 404 de modelo inexistente; no tras 401/403, porque la clave es la misma).
+- Toda la revisión dura como máximo 20 s. Si nada responde, el cliente recibe «Recibimos tu foto. El técnico la revisará antes de la visita.» y la foto no se registra.
+- Cada fallo se escribe con `logging.warning` (logger `pluz.vision`, con el tipo de error, el código HTTP y el modelo), así aparece en los logs de Railway. `/health` muestra `vision` y `vision_respaldo`.
+
 ## Despliegue en Railway
 
 La carpeta trae un `Dockerfile` (python:3.12-slim, usuario sin privilegios) y un `.dockerignore`. En Railway: nuevo servicio desde el repositorio, **Root Directory** `pluz-visits-assistant`, y Railway detecta el `Dockerfile`. El contenedor escucha en `${PORT:-8000}`.
@@ -223,6 +232,7 @@ Variables:
 | `GROQ_API_KEY` | Si `LLM_PROVIDER=groq` (secreta) |
 | `VISION_PROVIDER` | Opcional, p. ej. `google_genai` para revisar fotos |
 | `VISION_MODEL` | Opcional, p. ej. `gemini-3-flash` |
+| `VISION_MODEL_RESPALDO` | Opcional. Modelo del mismo proveedor que se prueba una vez si el de visión sigue fallando (p. ej. Gemini saturado) |
 | `GOOGLE_API_KEY` | Si se usa `google_genai` (secreta) |
 | `DECIDER` | `reglas`, `llm`, `jev` o `auto` |
 | `UMBRAL` | `0.85` |

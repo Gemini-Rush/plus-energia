@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from . import config
 from . import franjas as fr
+from . import vision as vis
 from .config import UMBRAL
 from .conocimiento import buscar
 from .decisor import decidir, si_no
@@ -76,6 +77,7 @@ class Contexto:
     decisor: Any                               # DecisorReglas | DecisorLLM | DecisorJev
     llm: Any = None                            # None = sin IA (plantillas y reglas)
     vision: Any = None                         # modelo con visión para fotos (opcional)
+    vision_respaldo: Any = None                # VISION_MODEL_RESPALDO, si el principal sigue fallando
     ahora: Callable[[], datetime] = config.ahora
     traza: list = field(default_factory=list)
     respuestas: list = field(default_factory=list)
@@ -754,16 +756,20 @@ def revisor_fotos(st: Estado) -> Estado:
     revisada = False
     if e.get("imagen_b64") and ctx.vision is not None:
         try:
-            r: _Foto = ctx.vision.with_structured_output(_Foto).invoke([{
+            r, modelo = vis.invocar(ctx.vision, [{
                 "role": "user", "content": [
                     {"type": "text", "text": "¿Esta foto muestra la fachada de una casa, de frente, nítida y con luz "
                                              "de día? Sirve para que el técnico ubique la casa."},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{e['imagen_b64']}"}}]}])
+                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{e['imagen_b64']}"}}]}],
+                _Foto, respaldo=ctx.vision_respaldo,
+                traza=lambda d: ctx.tr("llm", "Revisor de fotos", f"Falló: {d}"))
             sirve, motivo = r.sirve, r.motivo
             revisada = True
-            ctx.tr("llm", "Revisor de fotos (visión)", f"sirve={sirve} · {motivo}")
+            ctx.tr("llm", "Revisor de fotos (visión)", f"{modelo} · sirve={sirve} · {motivo}")
         except Exception as ex:
-            ctx.tr("llm", "Revisor de fotos", f"Visión no disponible ({type(ex).__name__}); queda para revisión manual")
+            vis.log.warning("Revisor de fotos: sin respuesta del modelo de visión (%s); la foto queda para "
+                            "revisión manual", ex)
+            ctx.tr("llm", "Revisor de fotos", f"Visión no disponible ({ex}); queda para revisión manual")
             revisada = False
     elif e.get("calidad") is not None:
         revisada = True

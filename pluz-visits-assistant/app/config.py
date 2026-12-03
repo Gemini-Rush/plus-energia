@@ -40,6 +40,8 @@ LLM_MODEL = os.getenv("LLM_MODEL", "").strip()
 # Modelo con visión para el Revisor de fotos (opcional). Si se deja vacío, usa el LLM principal.
 VISION_PROVIDER = os.getenv("VISION_PROVIDER", "").strip()
 VISION_MODEL = os.getenv("VISION_MODEL", "").strip()
+# Modelo del mismo proveedor que se prueba una vez si el principal sigue fallando tras los reintentos.
+VISION_MODEL_RESPALDO = os.getenv("VISION_MODEL_RESPALDO", "").strip()
 
 DEFAULT_MODELS = {
     "groq": "openai/gpt-oss-120b",
