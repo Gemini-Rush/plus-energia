@@ -17,7 +17,8 @@ function appointment(id: number, name: string, zone: 'PANAMERICANA' | 'COLONIAL'
 }
 
 const suggestion = { technicianId: 7, fullName: 'Carlos Ramos', initials: 'CR', zone: 'PANAMERICANA', zoneLabel: 'Panamericana',
-  languages: ['Español', 'Quechua'], visitsThatDay: 5, speaksCustomerLanguage: true, sameZone: true, recommended: true };
+  languages: ['Español', 'Quechua'], visitsThatDay: 5, speaksCustomerLanguage: true, sameZone: true, recommended: true,
+  distanceKm: 3.2, atCapacity: false };
 
 describe('AppointmentsStore', () => {
   let store: AppointmentsStore;
@@ -83,5 +84,33 @@ describe('AppointmentsStore', () => {
     expect(await done).toBe(false);
     expect(store.unassignedCount()).toBe(1);
     expect(store.error()).toContain('ya va en camino');
+  });
+
+  it('assigns every visible appointment after approval, asking the suggestions again before each one', async () => {
+    await load([appointment(1, 'María Quispe', 'PANAMERICANA', 'ESPANOL'), appointment(2, 'Rosa Huamán', 'PANAMERICANA', 'ESPANOL')]);
+    const done = store.assignSuggested();
+    const settle = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+    for (const id of [1, 2]) {
+      await settle();
+      http.expectOne(`/api/v1/appointments/${id}/technician-suggestions`).flush([suggestion]);
+      await settle();
+      http.expectOne(`/api/v1/appointments/${id}/technician`)
+        .flush({ ...appointment(id, 'Cliente', 'PANAMERICANA', 'ESPANOL'), technicianId: 7, technicianName: 'Carlos Ramos' });
+      await settle();
+      http.expectOne(`/api/v1/appointments/${id}/notifications`).flush([]);
+    }
+    await done;
+    expect(store.bulkResult()).toEqual({ assigned: 2, skipped: 0 });
+    expect(store.unassignedCount()).toBe(0);
+  });
+
+  it('leaves for manual assignment the appointment nobody can take', async () => {
+    await load([appointment(1, 'María Quispe', 'PANAMERICANA', 'ESPANOL')]);
+    const done = store.assignSuggested();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+    http.expectOne('/api/v1/appointments/1/technician-suggestions').flush([{ ...suggestion, recommended: false, atCapacity: true }]);
+    await done;
+    expect(store.bulkResult()).toEqual({ assigned: 0, skipped: 1 });
+    expect(store.unassignedCount()).toBe(1);
   });
 });

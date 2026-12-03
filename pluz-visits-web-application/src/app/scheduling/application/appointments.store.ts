@@ -7,6 +7,11 @@ import { Appointment } from '../domain/model/appointment.entity';
 import { TechnicianSuggestion } from '../domain/model/technician-suggestion.entity';
 import { AppointmentsApi } from '../infrastructure/appointments-api';
 
+export interface BulkAssignmentResult {
+  assigned: number;
+  skipped: number;
+}
+
 export interface AssignmentResult {
   appointment: Appointment;
   message: string | null;
@@ -30,6 +35,8 @@ export class AppointmentsStore {
   private readonly selectedSignal = signal<Record<number, number>>({});
   private readonly assigningSignal = signal<number | null>(null);
   private readonly lastAssignmentSignal = signal<AssignmentResult | null>(null);
+  private readonly bulkRunningSignal = signal(false);
+  private readonly bulkResultSignal = signal<BulkAssignmentResult | null>(null);
 
   readonly zone = signal<string | null>(null);
   readonly language = signal<string | null>(null);
@@ -43,6 +50,8 @@ export class AppointmentsStore {
   readonly assigning = this.assigningSignal.asReadonly();
   readonly lastAssignment = this.lastAssignmentSignal.asReadonly();
   readonly notContacted = this.notContactedSignal.asReadonly();
+  readonly bulkRunning = this.bulkRunningSignal.asReadonly();
+  readonly bulkResult = this.bulkResultSignal.asReadonly();
 
   readonly unassignedCount = computed(() => this.toAssignSignal().length);
 
@@ -121,6 +130,48 @@ export class AppointmentsStore {
     } finally {
       this.assigningSignal.set(null);
     }
+  }
+
+  /**
+   * Assigns every visible appointment to its selected technician after the contractor approved it.
+   * Suggestions are asked again before each one, so the daily limit counts the visits just assigned.
+   * Someone at the limit is replaced by the new suggestion; if nobody fits, the appointment stays for manual assignment.
+   */
+  async assignSuggested(): Promise<void> {
+    if (this.bulkRunningSignal()) return;
+    this.bulkRunningSignal.set(true);
+    this.bulkResultSignal.set(null);
+    this.lastAssignmentSignal.set(null);
+    let assigned = 0;
+    let skipped = 0;
+    try {
+      for (const a of [...this.visible()]) {
+        try {
+          const options = await firstValueFrom(this.api.suggestions(a.id));
+          this.suggestionsSignal.update((s) => ({ ...s, [a.id]: options }));
+          const chosen = options.find((o) => o.technicianId === this.selectedSignal()[a.id] && !o.atCapacity)
+            ?? options.find((o) => o.recommended);
+          if (!chosen) {
+            skipped++;
+            continue;
+          }
+          this.select(a.id, chosen.technicianId);
+        } catch {
+          skipped++;
+          continue;
+        }
+        if (await this.assign(a.id)) assigned++;
+        else skipped++;
+      }
+    } finally {
+      this.lastAssignmentSignal.set(null);
+      this.bulkResultSignal.set({ assigned, skipped });
+      this.bulkRunningSignal.set(false);
+    }
+  }
+
+  dismissBulkResult(): void {
+    this.bulkResultSignal.set(null);
   }
 
   dismissLastAssignment(): void {

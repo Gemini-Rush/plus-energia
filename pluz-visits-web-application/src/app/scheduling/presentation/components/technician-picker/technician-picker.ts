@@ -3,7 +3,7 @@ import { TechnicianSuggestion } from '../../../domain/model/technician-suggestio
 
 /**
  * Listbox to choose the technician of an appointment. Options come ranked by the API
- * (language, zone, load) and each one says why it fits.
+ * (language, distance to the customer, load) and each one says why it fits.
  */
 @Component({
   selector: 'app-technician-picker',

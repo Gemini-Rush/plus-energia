@@ -14,6 +14,6 @@ public class TechnicianSuggestionResourceFromValueAssembler {
                 .collect(Collectors.joining());
         var languages = t.languages().stream().sorted(Comparator.comparingInt(Enum::ordinal)).map(l -> l.label()).toList();
         return new TechnicianSuggestionResource(t.id(), t.fullName(), initials, t.zone().name(), t.zone().label(), languages,
-                s.visitsThatDay(), s.speaksCustomerLanguage(), s.sameZone(), s.recommended());
+                s.visitsThatDay(), s.speaksCustomerLanguage(), s.sameZone(), s.recommended(), s.distanceKm(), s.atCapacity());
     }
 }

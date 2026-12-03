@@ -12,9 +12,9 @@ class ApiConstants {
       return _fromEnvironment.endsWith('/') ? _fromEnvironment : '$_fromEnvironment/';
     }
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return 'http://10.0.2.2:8080/api/v1/';
+      return 'https://plus-energia-production.up.railway.app/api/v1/';
     }
-    return 'http://127.0.0.1:8080/api/v1/';
+    return 'https://plus-energia-production.up.railway.app/api/v1/';
   }
 
   static Uri uri(String path, [Map<String, String>? query]) =>

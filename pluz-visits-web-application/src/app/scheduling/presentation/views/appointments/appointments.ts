@@ -1,4 +1,4 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { AppointmentsStore } from '../../../application/appointments.store';
@@ -48,6 +48,13 @@ export class Appointments {
   });
 
   protected readonly hasFilters = computed(() => !!this.store.zone() || !!this.store.language() || !!this.store.search());
+
+  protected readonly confirmingBulk = signal(false);
+
+  protected async approveSuggested(): Promise<void> {
+    this.confirmingBulk.set(false);
+    await this.store.assignSuggested();
+  }
 
   protected clearFilters(): void {
     this.store.zone.set(null);

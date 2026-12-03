@@ -159,7 +159,7 @@ public class AppointmentsController {
         return ResponseEntity.ok(toResource(workforceContextFacade.currentActor(), appointment));
     }
 
-    @Operation(summary = "Technicians ranked for the appointment: language, then zone, then load")
+    @Operation(summary = "Technicians ranked for the appointment: language, then distance to the customer, then zone and load (full ones last)")
     @GetMapping("/{appointmentId}/technician-suggestions")
     @PreAuthorize("hasRole('CONTRACTOR')")
     public ResponseEntity<List<TechnicianSuggestionResource>> suggestions(@PathVariable Long appointmentId) {

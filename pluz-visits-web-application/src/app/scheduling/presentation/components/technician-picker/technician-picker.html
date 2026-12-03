@@ -4,7 +4,7 @@
     <span class="avatar">{{ s.initials }}</span>
     <span class="name">
       <strong>{{ s.fullName }}</strong>
-      <span class="why">{{ s.speaksCustomerLanguage ? 'Habla ' + customerLanguage().toLowerCase() : s.languages.join(', ') }}, {{ s.visitsThatDay }} {{ s.visitsThatDay === 1 ? 'visita' : 'visitas' }} ese día</span>
+      <span class="why">{{ s.speaksCustomerLanguage ? 'Habla ' + customerLanguage().toLowerCase() : s.languages.join(', ') }}, {{ s.visitsThatDay }} {{ s.visitsThatDay === 1 ? 'visita' : 'visitas' }} ese día{{ s.distanceKm !== null ? ', a ' + s.distanceKm + ' km' : '' }}</span>
     </span>
     @if (s.recommended) { <span class="suggested">Sugerido</span> }
   } @else {
@@ -14,8 +14,8 @@
 </button>
 
 @if (open()) {
-  <div class="pop" role="listbox" aria-label="Técnicos ordenados por idioma, zona y carga">
-    <p class="pop-head">Ordenados por idioma, zona y visitas del día</p>
+  <div class="pop" role="listbox" aria-label="Técnicos ordenados por idioma, cercanía y carga">
+    <p class="pop-head">Ordenados por idioma, cercanía al cliente y visitas del día</p>
     @for (o of options(); track o.technicianId) {
       <button type="button" role="option" class="option" [attr.aria-selected]="o.technicianId === selectedId()" (click)="choose(o)">
         <span class="avatar">{{ o.initials }}</span>
@@ -23,8 +23,9 @@
           <strong>{{ o.fullName }}</strong>
           <span class="reasons">
             <span [class.ok]="o.speaksCustomerLanguage">{{ o.speaksCustomerLanguage ? 'Habla ' + customerLanguage().toLowerCase() : 'No habla ' + customerLanguage().toLowerCase() }}</span>
-            <span [class.ok]="o.sameZone">{{ o.sameZone ? 'Misma zona' : o.zoneLabel }}</span>
-            <span>{{ o.visitsThatDay }} {{ o.visitsThatDay === 1 ? 'visita' : 'visitas' }}</span>
+            @if (o.distanceKm !== null) { <span [class.ok]="o.sameZone">A {{ o.distanceKm }} km · {{ o.zoneLabel }}</span> }
+            @else { <span [class.ok]="o.sameZone">{{ o.sameZone ? 'Misma zona' : o.zoneLabel }}</span> }
+            <span>{{ o.visitsThatDay }} {{ o.visitsThatDay === 1 ? 'visita' : 'visitas' }}{{ o.atCapacity ? ' (completo)' : '' }}</span>
           </span>
         </span>
         @if (o.recommended) { <span class="suggested">Sugerido</span> }

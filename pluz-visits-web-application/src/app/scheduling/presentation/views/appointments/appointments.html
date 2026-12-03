@@ -1,7 +1,7 @@
 <header class="page-head">
   <div>
     <h1>Citas por asignar</h1>
-    <p>El asistente de WhatsApp ya confirmó fecha y horario con el cliente. Elige el técnico; el cliente recibe su nombre al instante.</p>
+    <p>El asistente de WhatsApp ya confirmó fecha y horario con el cliente. Elige el técnico, o aprueba las sugeridas por idioma y cercanía; el cliente recibe su nombre al instante.</p>
   </div>
 </header>
 
@@ -17,6 +17,48 @@
     <div class="sent-actions">
       <a class="btn btn-secondary btn-sm" routerLink="/rutas">Ver en rutas</a>
       <button type="button" class="btn btn-ghost btn-sm" (click)="store.dismissLastAssignment()">Cerrar</button>
+    </div>
+  </section>
+}
+
+@if (store.bulkResult(); as result) {
+  <section class="sent" role="status" aria-live="polite">
+    <div class="sent-text">
+      <strong>{{ result.assigned }} {{ result.assigned === 1 ? 'cita asignada' : 'citas asignadas' }} a su técnico sugerido.</strong>
+      @if (result.skipped > 0) {
+        <span>{{ result.skipped }} {{ result.skipped === 1 ? 'quedó' : 'quedaron' }} sin asignar (nadie disponible o error): asígnalas a mano.</span>
+      } @else {
+        <span>Cada cliente recibió por WhatsApp el nombre de su técnico.</span>
+      }
+    </div>
+    <div class="sent-actions">
+      <a class="btn btn-secondary btn-sm" routerLink="/rutas">Ver en rutas</a>
+      <button type="button" class="btn btn-ghost btn-sm" (click)="store.dismissBulkResult()">Cerrar</button>
+    </div>
+  </section>
+}
+
+@if (store.visible().length > 0) {
+  <section class="sent" aria-label="Asignar sugeridas">
+    <div class="sent-text">
+      @if (confirmingBulk()) {
+        <strong>¿Asignar {{ store.visible().length }} {{ store.visible().length === 1 ? 'cita' : 'citas' }} a su técnico?</strong>
+        <span>Cada cliente recibirá un WhatsApp con el nombre de su técnico. Se respeta el técnico que elegiste en cada fila.</span>
+      } @else {
+        <strong>Asignación sugerida</strong>
+        <span>Idioma primero, luego el técnico más cercano al cliente, con máximo de 20 visitas por día. Revisa y aprueba.</span>
+      }
+    </div>
+    <div class="sent-actions">
+      @if (confirmingBulk()) {
+        <button type="button" class="btn btn-primary btn-sm" (click)="approveSuggested()">Confirmar y asignar</button>
+        <button type="button" class="btn btn-ghost btn-sm" (click)="confirmingBulk.set(false)">Cancelar</button>
+      } @else {
+        <button type="button" class="btn btn-primary btn-sm" (click)="confirmingBulk.set(true)"
+                [disabled]="store.bulkRunning() || store.assigning() !== null">
+          {{ store.bulkRunning() ? 'Asignando…' : 'Asignar sugeridas (' + store.visible().length + ')' }}
+        </button>
+      }
     </div>
   </section>
 }

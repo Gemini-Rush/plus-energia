@@ -91,7 +91,7 @@ public class AppointmentQueryServiceImpl implements AppointmentQueryService {
                 .filter(a -> a.isAssigned() && a.getStatus() != AppointmentStatus.CANCELADO && !a.getId().equals(appointment.getId()))
                 .collect(Collectors.groupingBy(Appointment::getTechnicianId, Collectors.summingInt(a -> 1)));
         return TechnicianSuggestionPolicy.rank(technicians, appointment.getCustomer().language(),
-                appointment.getAddress().zone(), load);
+                appointment.getAddress().zone(), appointment.getLocation(), load);
     }
 
     /**
