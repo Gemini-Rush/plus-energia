@@ -5,11 +5,11 @@ Lo usan el simulador web (localhost:5173 / 4200) y el backend Spring (POST /what
 from __future__ import annotations
 
 import dataclasses
-from datetime import datetime
+import hmac
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -32,7 +32,7 @@ SIN_SESION = ("No encontramos una visita registrada con este número. "
 
 def construir_contexto() -> Contexto:
     if config.OFFLINE:
-        api = PluzApiFake(ahora=datetime.now)
+        api = PluzApiFake(ahora=config.ahora)
         llm, vision = None, None
     else:
         api = PluzApiClient(config.PLUZ_API_URL, config.PLUZ_ASSISTANT_USER, config.PLUZ_ASSISTANT_PASSWORD)
@@ -42,7 +42,7 @@ def construir_contexto() -> Contexto:
     if not ruta.is_absolute():
         ruta = RAIZ / ruta
     return Contexto(api=api, sesiones=Sesiones(str(ruta)), decisor=crear_decisor(llm), llm=llm,
-                    vision=vision, ahora=datetime.now)
+                    vision=vision, ahora=config.ahora)
 
 
 CTX = construir_contexto()
@@ -95,6 +95,16 @@ class OutboundIn(BaseModel):
 
 def _error(codigo: int, error: str, mensaje: str) -> HTTPException:
     return HTTPException(codigo, detail={"error": error, "message": mensaje})
+
+
+def exigir_demo_key(x_demo_key: str | None = Header(default=None)) -> None:
+    """Con DEMO_KEY definida, las rutas de demo exigen el header X-Demo-Key. Sin la variable, todo sigue abierto."""
+    clave = config.demo_key()
+    if clave and not hmac.compare_digest((x_demo_key or "").encode(), clave.encode()):
+        raise _error(401, "demo_key_invalida", "Falta el header X-Demo-Key o no es correcto.")
+
+
+SOLO_DEMO = [Depends(exigir_demo_key)]
 
 
 def _resumen_ctx(ctx: Contexto, telefono: str) -> dict:
@@ -201,7 +211,7 @@ def conversacion(telefono: str):
                          for m in ses.historial]}
 
 
-@app.post("/api/v1/assistant/rounds/{ronda}")
+@app.post("/api/v1/assistant/rounds/{ronda}", dependencies=SOLO_DEMO)
 def rondas(ronda: Literal["reminder", "no-contact", "day-before", "visit-day"], phone: str | None = None):
     """Rondas de la demo. day-before y visit-day aceptan ?phone= (sin fecha: se envía a esa cita)."""
     telefono = None
@@ -220,7 +230,7 @@ def rondas(ronda: Literal["reminder", "no-contact", "day-before", "visit-day"], 
     return {"affected": afectados}
 
 
-@app.post("/api/v1/assistant/demo/visit-today")
+@app.post("/api/v1/assistant/demo/visit-today", dependencies=SOLO_DEMO)
 def demo_visita_de_hoy(phone: str):
     """Solo para la demo: la cita abierta de ese teléfono pasa a hoy (ventana de dos horas desde la hora en punto
     siguiente; de noche, 21:00–23:00) y se envía el aviso del día de la visita."""
@@ -238,7 +248,7 @@ def demo_visita_de_hoy(phone: str):
     return resultado
 
 
-@app.post("/api/v1/assistant/reset")
+@app.post("/api/v1/assistant/reset", dependencies=SOLO_DEMO)
 def reiniciar():
     global CTX
     CTX.sesiones.borrar_todas()

@@ -9,6 +9,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Callable
 
+from . import config
 from .pluz_api import ErrorBackend, ReglaNegocio
 
 BLOQUES = [(9, 11), (11, 13), (14, 16), (16, 18)]
@@ -36,7 +37,7 @@ def _hora(h) -> str:
 
 class PluzApiFake:
     def __init__(self, ahora: Callable[[], datetime] | None = None):
-        self._ahora = ahora or datetime.now
+        self._ahora = ahora or config.ahora
         self._citas: dict[int, dict] = {}
         self._sig = 0
         self.notificaciones: list[dict] = []

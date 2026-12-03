@@ -5,6 +5,8 @@ Cambiar de modelo, de decisor o de backend es cambiar una línea del .env: el c�
 from __future__ import annotations
 
 import os
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from dotenv import load_dotenv
 
@@ -56,6 +58,26 @@ DECIDER = "reglas" if OFFLINE else os.getenv("DECIDER", "auto").strip()
 JEV_API_KEY = os.getenv("JEV_API_KEY", "").strip()
 JEV_URL = os.getenv("JEV_URL", "https://api.aimlapi.com/v1/decisions").strip()
 JEV_MODEL = os.getenv("JEV_MODEL", "typesafe/jev").strip()
+
+# Zona horaria del negocio. Railway (y casi todo servidor) corre en UTC: sin esto los horarios, el corte de las
+# 17:00 y la demo «visita hoy» saldrían corridos cinco horas. tzdata trae la base de zonas en el contenedor.
+APP_TZ = os.getenv("APP_TZ", "America/Lima").strip() or "America/Lima"
+ZONA = ZoneInfo(APP_TZ)
+
+
+def _utc_ahora() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def ahora() -> datetime:
+    """Hora local de APP_TZ, sin tzinfo (naive), para no cambiar las comparaciones existentes."""
+    return _utc_ahora().astimezone(ZONA).replace(tzinfo=None)
+
+
+# Clave de las rutas de demo (reset, rondas, demo/*). Vacía = sin protección, como en local.
+def demo_key() -> str:
+    return os.getenv("DEMO_KEY", "").strip()
+
 
 # Orígenes permitidos por CORS (simulador). "*" permite todos: sirve para abrir el simulador desde un
 # celular en la misma red (con uvicorn --host 0.0.0.0).

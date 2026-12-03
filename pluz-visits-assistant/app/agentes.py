@@ -18,6 +18,7 @@ from typing import Any, Callable, Literal, TypedDict
 from langgraph.graph import END, START, StateGraph
 from pydantic import BaseModel, Field
 
+from . import config
 from . import franjas as fr
 from .config import UMBRAL
 from .conocimiento import buscar
@@ -75,7 +76,7 @@ class Contexto:
     decisor: Any                               # DecisorReglas | DecisorLLM | DecisorJev
     llm: Any = None                            # None = sin IA (plantillas y reglas)
     vision: Any = None                         # modelo con visión para fotos (opcional)
-    ahora: Callable[[], datetime] = datetime.now
+    ahora: Callable[[], datetime] = config.ahora
     traza: list = field(default_factory=list)
     respuestas: list = field(default_factory=list)
 

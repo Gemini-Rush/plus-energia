@@ -199,7 +199,51 @@ scripts/demo_flujo.py  criterio de aceptación contra el backend real
 - El revisor de fotos no marca `REVISADA_IA` si no hubo modelo de visión: queda pendiente y se responde "Recibimos tu foto". La referencia lo marcaba igual.
 - Se añadió el guardarraíl de dígitos también a la redacción de la consulta (la referencia no lo tenía).
 
+## Despliegue en Railway
+
+La carpeta trae un `Dockerfile` (python:3.12-slim, usuario sin privilegios) y un `.dockerignore`. En Railway: nuevo servicio desde el repositorio, **Root Directory** `pluz-visits-assistant`, y Railway detecta el `Dockerfile`. El contenedor escucha en `${PORT:-8000}`.
+
+Probarlo en local:
+
+```bash
+docker build -t pluz-visits-assistant .
+docker run --rm -p 8000:8000 -e OFFLINE=1 pluz-visits-assistant
+```
+
+Variables:
+
+| Variable | Valor en Railway |
+| --- | --- |
+| `PORT` | La pone Railway. No la definas |
+| `PLUZ_API_URL` | URL pública del backend Spring, terminada en `/api/v1` |
+| `PLUZ_ASSISTANT_USER` | `asistente` |
+| `PLUZ_ASSISTANT_PASSWORD` | Clave de la cuenta del asistente (variable secreta) |
+| `LLM_PROVIDER` | `groq`, `google_genai`, `anthropic` u `offline` |
+| `LLM_MODEL` | Opcional; si se deja vacío usa el del proveedor |
+| `GROQ_API_KEY` | Si `LLM_PROVIDER=groq` (secreta) |
+| `VISION_PROVIDER` | Opcional, p. ej. `google_genai` para revisar fotos |
+| `VISION_MODEL` | Opcional, p. ej. `gemini-3-flash` |
+| `GOOGLE_API_KEY` | Si se usa `google_genai` (secreta) |
+| `DECIDER` | `reglas`, `llm`, `jev` o `auto` |
+| `UMBRAL` | `0.85` |
+| `CORS_ORIGINS` | URL del simulador desplegado (p. ej. `https://simulador.up.railway.app`), separadas por comas. `*` solo para pruebas |
+| `APP_TZ` | `America/Lima` (es el valor por defecto). Railway corre en UTC: sin esto los horarios, el corte de las 17:00 y la demo «visita hoy» saldrían corridos cinco horas |
+| `DEMO_KEY` | Recomendada. Con ella, `/api/v1/assistant/reset`, `/rounds/*` y `/demo/*` exigen el header `X-Demo-Key` (si no, 401) |
+| `SESIONES_DB` | Por defecto `data/sesiones.db`. El disco de Railway se borra en cada despliegue: para conservar las conversaciones monta un volumen y apunta aquí, p. ej. `/data/sesiones.db` |
+
+Con `DEMO_KEY`, las rondas se llaman así:
+
+```bash
+curl -X POST "https://<tu-asistente>.up.railway.app/api/v1/assistant/rounds/day-before?phone=987000001" -H "X-Demo-Key: <tu clave>"
+```
+
+El backend Spring debe apuntar su gateway al asistente: `WHATSAPP_GATEWAY=http` y `WHATSAPP_URL=https://<tu-asistente>.up.railway.app/api/v1/whatsapp/outbound`.
+
+Notas:
+- El contenedor corre como usuario sin privilegios (uid 10001). Si montas un volumen y SQLite no puede escribir en él, revisa los permisos del volumen en la documentación de Railway.
+- SQLite sirve para una sola réplica. No escales el servicio a más de una instancia.
+- `/health` sirve como health check (responde aunque el backend esté caído; indica `backend: down`).
+
 ## Pendientes
 
 - La guía de preparación (`conocimiento.py`) es de ejemplo: reemplazar por la guía pública de Pluz.
-- Validar la hora del servidor: el asistente usa la hora local de la máquina. Corre con `TZ=America/Lima`.

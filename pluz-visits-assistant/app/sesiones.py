@@ -11,8 +11,9 @@ import json
 import sqlite3
 from contextlib import closing
 from dataclasses import asdict, dataclass, field, fields
-from datetime import datetime
 from pathlib import Path
+
+from .config import ahora
 
 MAX_HISTORIAL = 300
 
@@ -101,7 +102,7 @@ class Sesiones:
 
         tipo: clase del mensaje saliente del backend (p. ej. ON_THE_WAY); datos: lo que se extrajo de él."""
         m = {"de": de, "texto": texto, "botones": botones or [],
-             "hora": hora or datetime.now().isoformat(timespec="minutes"), "tipo": tipo, "datos": datos}
+             "hora": hora or ahora().isoformat(timespec="minutes"), "tipo": tipo, "datos": datos}
         with closing(self._conectar()) as con, con:
             con.execute("INSERT INTO mensajes (telefono, de, texto, botones, hora, tipo, datos) "
                         "VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -118,7 +119,7 @@ class Sesiones:
                         "ON CONFLICT(telefono) DO UPDATE SET datos = excluded.datos, "
                         "actualizada = excluded.actualizada",
                         (sesion.telefono, json.dumps(sesion.a_dict(), ensure_ascii=False),
-                         datetime.now().isoformat(timespec="seconds")))
+                         ahora().isoformat(timespec="seconds")))
 
     def todas(self) -> list[Sesion]:
         with closing(self._conectar()) as con:
