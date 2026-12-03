@@ -79,7 +79,18 @@ class TodayScreen extends StatelessWidget {
                     Text('${route.closedStops} de ${route.totalStops} cerradas', style: const TextStyle(color: PluzColors.ink3)),
                   ]),
                   const SizedBox(height: 12),
-                  RouteTimeline(stops: state.remainingStops, onOpen: (s) => _openVisit(context, s.appointmentId)),
+                  RouteTimeline(
+                    stops: state.remainingStops,
+                    onOpen: (s) => _openVisit(context, s.appointmentId),
+                    onReorder: (oldIndex, newIndex) =>
+                        context.read<TodayBloc>().add(RouteStopMoved(oldIndex: oldIndex, newIndex: newIndex)),
+                  ),
+                  if (state.movableStops.length > 1)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Text('Mantén presionada una visita y arrástrala para cambiar el orden.',
+                          style: TextStyle(color: PluzColors.ink3, fontSize: 12)),
+                    ),
                 ],
               ]),
             ),

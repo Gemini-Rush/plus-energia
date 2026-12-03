@@ -81,4 +81,54 @@ void main() {
       isA<TodayState>().having((s) => s.status, 'status', Status.failure).having((s) => s.errorMessage, 'error', contains('conexión')),
     ],
   );
+
+  List<int> ids(TodayState s) => s.route!.stops.map((x) => x.appointmentId).toList();
+
+  blocTest<TodayBloc, TodayState>(
+    'dragging a stop shows the new order at once and saves it',
+    build: build,
+    setUp: () => when(() => routing.reorderRoute(any())).thenAnswer((_) async => TechnicianRouteModel(routeJson(stops: [
+          stopJson(1, 1, 'María Quispe', 'CONFIRMADO', current: true),
+          stopJson(3, 2, 'Pedro Mamani', 'CONFIRMADO'),
+          stopJson(2, 3, 'Rosa Huamán', 'CONFIRMADO'),
+        ])).toDomain()),
+    seed: () => TodayState(status: Status.success, route: TechnicianRouteModel(routeJson()).toDomain()),
+    act: (b) => b.add(const RouteStopMoved(oldIndex: 0, newIndex: 1)),
+    expect: () => [
+      isA<TodayState>()
+          .having(ids, 'ids', [1, 3, 2])
+          .having((s) => s.route!.stops.map((x) => x.order).toList(), 'numbers', [1, 2, 3]),
+      isA<TodayState>().having(ids, 'ids', [1, 3, 2]).having((s) => s.notice, 'notice', 'Ruta reordenada'),
+    ],
+    verify: (_) => verify(() => routing.reorderRoute([1, 3, 2])).called(1),
+  );
+
+  blocTest<TodayBloc, TodayState>(
+    'when the new order cannot be saved the previous order comes back with the reason',
+    build: build,
+    setUp: () => when(() => routing.reorderRoute(any())).thenThrow(ApiException(422, 'Solo puedes ordenar visitas pendientes')),
+    seed: () => TodayState(status: Status.success, route: TechnicianRouteModel(routeJson()).toDomain()),
+    act: (b) => b.add(const RouteStopMoved(oldIndex: 0, newIndex: 1)),
+    expect: () => [
+      isA<TodayState>().having(ids, 'ids', [1, 3, 2]),
+      isA<TodayState>().having(ids, 'ids', [1, 2, 3]).having((s) => s.errorMessage, 'error', 'Solo puedes ordenar visitas pendientes'),
+    ],
+  );
+
+  test('closed stops and the featured one keep their place when others are dragged', () {
+    final state = TodayState(
+        status: Status.success,
+        route: TechnicianRouteModel(routeJson(stops: [
+          stopJson(9, 1, 'Manuel', 'ATENDIDO'),
+          stopJson(1, 2, 'María Quispe', 'CONFIRMADO', current: true),
+          stopJson(2, 3, 'Rosa Huamán', 'CONFIRMADO'),
+          stopJson(3, 4, 'Pedro Mamani', 'CONFIRMADO'),
+        ], currentId: 1))
+            .toDomain());
+    expect(state.movableStops.map((s) => s.appointmentId), [2, 3]);
+    final moved = state.stopsAfterMove(1, 0)!;
+    expect(moved.map((s) => s.appointmentId), [9, 1, 3, 2]);
+    expect(moved.map((s) => s.order), [1, 2, 3, 4]);
+    expect(state.stopsAfterMove(0, 5), isNull);
+  });
 }

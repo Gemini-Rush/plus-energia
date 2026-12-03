@@ -55,7 +55,9 @@ public class RouteCommandServiceImpl implements RouteCommandService {
                 .orElseThrow(() -> new ResourceNotFoundException("Técnico no encontrado: " + command.technicianId()));
         var appointments = schedulingContextFacade.fetchTechnicianAppointments(command.technicianId(), command.date());
         var inputs = appointments.stream().map(this::toInput).toList();
-        var planned = planner.plan(technician.base(), departureFor(command.date()), inputs);
+        var preferred = routeRepository.findByTechnicianIdAndRouteDate(command.technicianId(), command.date())
+                .map(TechnicianRoute::getManualOrder).orElse(List.of());
+        var planned = planner.plan(technician.base(), departureFor(command.date()), inputs, preferred);
         schedulingContextFacade.updateRoutePositions(planned.stream()
                 .map(p -> new RoutePosition(p.appointmentId(), p.order(), p.estimatedArrival())).toList());
     }
@@ -75,6 +77,25 @@ public class RouteCommandServiceImpl implements RouteCommandService {
             handle(new RecomputeRouteCommand(command.technicianId(), today));
             notifyNextStop(command.technicianId(), today);
         }
+        return route;
+    }
+
+    @Override
+    public TechnicianRoute handle(ReorderRouteCommand command) {
+        var today = LocalDate.now(clock);
+        var ids = command.appointmentIds();
+        if (ids == null || ids.isEmpty()) throw new BusinessRuleViolationException("Indica las visitas en el orden que quieres");
+        if (ids.size() != new java.util.HashSet<>(ids).size()) throw new BusinessRuleViolationException("Hay visitas repetidas en el orden");
+        var waiting = schedulingContextFacade.fetchTechnicianAppointments(command.technicianId(), today).stream()
+                .filter(AppointmentSnapshot::isWaiting).map(AppointmentSnapshot::id).collect(java.util.stream.Collectors.toSet());
+        if (!waiting.containsAll(ids))
+            throw new BusinessRuleViolationException("Solo puedes ordenar visitas pendientes de tu ruta de hoy");
+        var route = routeRepository.findByTechnicianIdAndRouteDate(command.technicianId(), today)
+                .orElseGet(() -> new TechnicianRoute(command.technicianId(), today));
+        route.chooseOrder(ids);
+        route = routeRepository.save(route);
+        handle(new RecomputeRouteCommand(command.technicianId(), today));
+        if (route.isStarted()) notifyNextStop(command.technicianId(), today);
         return route;
     }
 

@@ -40,6 +40,30 @@ class RouteStop {
   final bool current;
   final String photosSummary;
 
+  RouteStop withOrder(int newOrder) => RouteStop(
+        order: newOrder,
+        appointmentId: appointmentId,
+        customerName: customerName,
+        attendeeName: attendeeName,
+        street: street,
+        reference: reference,
+        district: district,
+        latitude: latitude,
+        longitude: longitude,
+        languageLabel: languageLabel,
+        windowStart: windowStart,
+        windowEnd: windowEnd,
+        estimatedArrival: estimatedArrival,
+        status: status,
+        statusLabel: statusLabel,
+        onTheWay: onTheWay,
+        current: current,
+        photosSummary: photosSummary,
+      );
+
+  /// Pending visit the technician may still move: not closed and not being attended.
+  bool get isMovable => !isClosed && !isAttending;
+
   bool get isClosed => status == 'ATENDIDO' || status == 'AUSENTE' || status == 'CANCELADO';
   bool get isAttending => status == 'ATENDIENDO';
 
@@ -72,6 +96,19 @@ class TechnicianRoute {
   final int closedStops;
   final int? currentAppointmentId;
   final List<RouteStop> stops;
+
+  TechnicianRoute withStops(List<RouteStop> newStops) => TechnicianRoute(
+        technicianName: technicianName,
+        date: date,
+        started: started,
+        startedAt: startedAt,
+        baseLatitude: baseLatitude,
+        baseLongitude: baseLongitude,
+        totalStops: totalStops,
+        closedStops: closedStops,
+        currentAppointmentId: currentAppointmentId,
+        stops: newStops,
+      );
 
   RouteStop? get currentStop {
     for (final s in stops) {

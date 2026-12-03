@@ -317,4 +317,35 @@ class VisitFlowIntegrationTest {
     }
 
     private static String wrong(String code) { return code.equals("1111") ? "2222" : "1111"; }
+
+    @Test
+    void technicianReordersHisPendingVisitsAndTheOrderSticks() throws Exception {
+        var before = call(get("/api/v1/technicians/me/route"), technician, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<Integer> pending = JsonPath.read(before, "$.stops[?(@.status == 'CONFIRMADO')].appointmentId");
+        assertThat(pending.size()).isGreaterThanOrEqualTo(2);
+        var reversed = new java.util.ArrayList<>(pending);
+        java.util.Collections.reverse(reversed);
+
+        var after = call(put("/api/v1/technicians/me/route/order"), technician, "{\"appointmentIds\":" + reversed + "}")
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<Integer> afterOrder = JsonPath.read(after, "$.stops[?(@.status == 'CONFIRMADO')].appointmentId");
+        assertThat(afterOrder).containsExactlyElementsOf(reversed);
+
+        // The order survives a new calculation of the route (any assignment or closed visit triggers one).
+        var again = call(get("/api/v1/technicians/me/route"), technician, null)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        List<Integer> againOrder = JsonPath.read(again, "$.stops[?(@.status == 'CONFIRMADO')].appointmentId");
+        assertThat(againOrder).containsExactlyElementsOf(reversed);
+    }
+
+    @Test
+    void technicianCannotOrderVisitsThatAreNotHisPendingOnes() throws Exception {
+        call(put("/api/v1/technicians/me/route/order"), technician, "{\"appointmentIds\":[999999]}")
+                .andExpect(status().is4xxClientError());
+        call(put("/api/v1/technicians/me/route/order"), technician, "{\"appointmentIds\":[]}")
+                .andExpect(status().isBadRequest());
+        call(put("/api/v1/technicians/me/route/order"), contractor, "{\"appointmentIds\":[1]}")
+                .andExpect(status().isForbidden());
+    }
 }

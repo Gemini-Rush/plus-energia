@@ -5,17 +5,38 @@ import 'package:pluz_visits/shared/presentation/utils/ui/theme.dart';
 import 'package:pluz_visits/shared/presentation/widgets/status_chip.dart';
 import 'package:pluz_visits/shared/presentation/widgets/stop_node.dart';
 
-/// Stops drawn as a line: the order the technician will follow.
+/// Stops drawn as a line: the order the technician will follow. Pending stops can be dragged
+/// (long press, then move) to change the order; [onReorder] receives the indexes among those pending stops.
 class RouteTimeline extends StatelessWidget {
-  const RouteTimeline({super.key, required this.stops, required this.onOpen});
+  const RouteTimeline({super.key, required this.stops, required this.onOpen, this.onReorder});
 
   final List<RouteStop> stops;
   final ValueChanged<RouteStop> onOpen;
+  final void Function(int oldIndex, int newIndex)? onReorder;
 
   @override
   Widget build(BuildContext context) {
+    final fixed = [for (var i = 0; i < stops.length; i++) if (!stops[i].isMovable || onReorder == null) i];
+    final movable = [for (var i = 0; i < stops.length; i++) if (stops[i].isMovable && onReorder != null) i];
     return Column(children: [
-      for (var i = 0; i < stops.length; i++)
+      for (final i in fixed) _row(i),
+      if (movable.isNotEmpty)
+        ReorderableListView(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          buildDefaultDragHandles: false,
+          proxyDecorator: (child, index, animation) => Material(color: Colors.transparent, elevation: 6, child: child),
+          onReorderItem: (oldIndex, newIndex) => onReorder!(oldIndex, newIndex),
+          children: [
+            for (var j = 0; j < movable.length; j++)
+              ReorderableDelayedDragStartListener(key: ValueKey(stops[movable[j]].appointmentId), index: j, child: _row(movable[j])),
+          ],
+        ),
+    ]);
+  }
+
+  Widget _row(int i) {
+    return Column(children: [
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SizedBox(

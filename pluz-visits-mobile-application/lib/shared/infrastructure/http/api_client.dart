@@ -17,6 +17,9 @@ class ApiClient {
   Future<dynamic> post(String path, {Object? body}) async => _handle(
       await _client.post(ApiConstants.uri(path), headers: _json, body: body == null ? null : jsonEncode(body)));
 
+  Future<dynamic> put(String path, {Object? body}) async => _handle(
+      await _client.put(ApiConstants.uri(path), headers: _json, body: body == null ? null : jsonEncode(body)));
+
   dynamic _handle(http.Response response) {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return response.bodyBytes.isEmpty ? null : decodeJson(response);

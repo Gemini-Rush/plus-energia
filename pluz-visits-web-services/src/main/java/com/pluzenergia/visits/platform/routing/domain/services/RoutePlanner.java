@@ -13,7 +13,8 @@ import java.util.*;
  * <ul>
  *   <li>Closed visits keep their place at the start, in the order they were closed.</li>
  *   <li>The visit in progress comes next.</li>
- *   <li>Waiting visits are chosen greedily: the next one is the visit the technician can reach first,
+ *   <li>Waiting visits follow the technician's own order when one was set (see {@code preferredOrder});
+ *       the rest are chosen greedily: the next one is the visit the technician can reach first,
  *       respecting the start of its time window; ties go to the closest one.</li>
  * </ul>
  * ETA uses straight-line distance, an average urban speed and a fixed service time per visit.
@@ -37,6 +38,15 @@ public class RoutePlanner {
     }
 
     public List<PlannedStop> plan(GeoLocation start, LocalTime departure, List<RouteStopInput> stops) {
+        return plan(start, departure, stops, List.of());
+    }
+
+    /**
+     * @param preferredOrder appointment ids in the order the technician chose. Waiting visits in it go first, in that
+     *                       order; visits not in it (new assignments) follow, chosen greedily. Ids that are no longer
+     *                       waiting are ignored.
+     */
+    public List<PlannedStop> plan(GeoLocation start, LocalTime departure, List<RouteStopInput> stops, List<Long> preferredOrder) {
         var result = new ArrayList<PlannedStop>();
         var closed = stops.stream().filter(s -> s.state() == StopState.CLOSED)
                 .sorted(Comparator.comparing(RouteStopInput::eventTime, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -62,7 +72,9 @@ public class RoutePlanner {
             RouteStopInput best = null;
             LocalTime bestArrival = null;
             double bestDistance = Double.MAX_VALUE;
-            for (var candidate : waiting) {
+            var chosen = waiting.stream().filter(w -> preferredOrder.contains(w.appointmentId()))
+                    .min(Comparator.comparingInt(w -> preferredOrder.indexOf(w.appointmentId()))).orElse(null);
+            for (var candidate : chosen == null ? waiting : List.of(chosen)) {
                 double distance = position.distanceKmTo(candidate.location());
                 var arrival = cursor.plusMinutes(travelMinutes(distance));
                 if (candidate.windowStart() != null && arrival.isBefore(candidate.windowStart())) arrival = candidate.windowStart();

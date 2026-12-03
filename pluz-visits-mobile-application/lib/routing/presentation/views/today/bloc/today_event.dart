@@ -19,3 +19,11 @@ class RouteStartRequested extends TodayEvent {
 class TodayNoticeDismissed extends TodayEvent {
   const TodayNoticeDismissed();
 }
+
+/// The technician dragged a pending stop from [oldIndex] to [newIndex] among the movable stops.
+class RouteStopMoved extends TodayEvent {
+  const RouteStopMoved({required this.oldIndex, required this.newIndex});
+
+  final int oldIndex;
+  final int newIndex;
+}

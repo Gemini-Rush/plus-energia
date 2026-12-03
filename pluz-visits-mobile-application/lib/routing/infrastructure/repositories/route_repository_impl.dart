@@ -14,6 +14,10 @@ class RouteRepositoryImpl implements RouteRepository {
   Future<TechnicianRoute> startRoute() async => (await remote.startRoute()).toDomain();
 
   @override
+  Future<TechnicianRoute> reorderRoute(List<int> appointmentIds) async =>
+      (await remote.reorderRoute(appointmentIds)).toDomain();
+
+  @override
   Future<List<RouteChange>> getMyRouteChanges() async =>
       (await remote.getMyRouteChanges()).map((m) => m.toDomain()).toList();
 }

@@ -19,6 +19,7 @@ class TodayBloc extends Bloc<TodayEvent, TodayState> {
     on<TodayStarted>(_onStarted);
     on<TodayRefreshed>(_onRefreshed);
     on<RouteStartRequested>(_onStartRoute);
+    on<RouteStopMoved>(_onStopMoved);
     on<TodayNoticeDismissed>((_, emit) => emit(state.copyWith(clearNotice: true)));
   }
 
@@ -77,6 +78,24 @@ class TodayBloc extends Bloc<TodayEvent, TodayState> {
       ));
     } catch (e) {
       emit(state.copyWith(startingRoute: false, errorMessage: errorMessage(e)));
+    }
+  }
+
+  /// Shows the new order at once (list and map) and saves it; the server answer brings the new ETAs.
+  /// If it cannot be saved, the previous order comes back with the reason.
+  Future<void> _onStopMoved(RouteStopMoved event, Emitter<TodayState> emit) async {
+    final route = state.route;
+    final moved = state.stopsAfterMove(event.oldIndex, event.newIndex);
+    if (route == null || moved == null || event.oldIndex == event.newIndex) return;
+    emit(state.copyWith(route: route.withStops(moved), clearError: true));
+    try {
+      final saved = await routingFacadeService.reorderRoute([
+        for (final s in moved)
+          if (s.isMovable) s.appointmentId,
+      ]);
+      emit(state.copyWith(route: saved, notice: 'Ruta reordenada'));
+    } catch (e) {
+      emit(state.copyWith(route: route, errorMessage: errorMessage(e)));
     }
   }
 

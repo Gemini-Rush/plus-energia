@@ -14,6 +14,9 @@ class RouteRemoteDataProvider {
   Future<TechnicianRouteModel> startRoute() async =>
       TechnicianRouteModel(await api.post(RoutingApiConstants.startRoute) as Map<String, dynamic>);
 
+  Future<TechnicianRouteModel> reorderRoute(List<int> appointmentIds) async => TechnicianRouteModel(
+      await api.put(RoutingApiConstants.reorderRoute, body: {'appointmentIds': appointmentIds}) as Map<String, dynamic>);
+
   Future<List<RouteChangeModel>> getMyRouteChanges() async =>
       ((await api.get(RoutingApiConstants.myRouteChanges)) as List)
           .map((j) => RouteChangeModel(j as Map<String, dynamic>))

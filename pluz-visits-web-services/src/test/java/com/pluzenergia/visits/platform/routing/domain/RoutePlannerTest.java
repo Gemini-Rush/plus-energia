@@ -65,4 +65,24 @@ class RoutePlannerTest {
         assertThat(planner.travelMinutes(0.5)).isEqualTo(5);
         assertThat(planner.travelMinutes(11.0)).isEqualTo(39);
     }
+
+    @Test
+    void theTechnicianOrderWinsOverTheGreedyOne() {
+        var near = waiting(1, -12.001, -77.061, 9);
+        var far = waiting(2, -11.960, -77.050, 9);
+        var plan = planner.plan(BASE, LocalTime.of(8, 0), List.of(near, far), List.of(2L, 1L));
+        assertThat(plan).extracting(PlannedStop::appointmentId).containsExactly(2L, 1L);
+        assertThat(plan).extracting(PlannedStop::order).containsExactly(1, 2);
+        assertThat(plan.get(1).estimatedArrival()).isAfter(plan.get(0).estimatedArrival());
+    }
+
+    @Test
+    void visitsNotInTheTechnicianOrderGoAfterItAndClosedOnesKeepTheirPlace() {
+        var closed = new RouteStopInput(5L, new GeoLocation(-12.0, -77.06), LocalTime.of(9, 0), LocalTime.of(11, 0),
+                StopState.CLOSED, LocalTime.of(9, 30));
+        var chosen = waiting(1, -11.960, -77.050, 10);
+        var added = waiting(2, -12.001, -77.061, 9);
+        var plan = planner.plan(BASE, LocalTime.of(8, 0), List.of(added, chosen, closed), List.of(1L, 99L));
+        assertThat(plan).extracting(PlannedStop::appointmentId).containsExactly(5L, 1L, 2L);
+    }
 }

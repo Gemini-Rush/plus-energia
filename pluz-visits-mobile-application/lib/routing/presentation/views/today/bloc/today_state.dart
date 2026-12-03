@@ -31,6 +31,25 @@ class TodayState {
     return (route?.stops ?? const []).where((s) => s.appointmentId != current).toList();
   }
 
+  /// Stops of the list "Tu ruta en orden" that the technician can drag: pending ones after the featured stop.
+  List<RouteStop> get movableStops => remainingStops.where((s) => s.isMovable).toList();
+
+  /// Route after dragging a stop from [oldIndex] to [newIndex] (indexes of [movableStops]). The featured stop and
+  /// the closed ones keep their place; the dragged ones take the same slots, so the numbers stay consecutive.
+  List<RouteStop>? stopsAfterMove(int oldIndex, int newIndex) {
+    final stops = route?.stops;
+    final movable = movableStops;
+    if (stops == null || oldIndex < 0 || oldIndex >= movable.length || newIndex < 0 || newIndex >= movable.length) {
+      return null;
+    }
+    final ids = movable.map((s) => s.appointmentId).toSet();
+    final slots = movable.map((s) => s.order).toList()..sort();
+    movable.insert(newIndex, movable.removeAt(oldIndex));
+    var next = 0;
+    return [for (final s in stops) ids.contains(s.appointmentId) ? movable[next].withOrder(slots[next++]) : s]
+      ..sort((a, b) => a.order.compareTo(b.order));
+  }
+
   RouteChange? get latestChange => changes.isEmpty ? null : changes.first;
 
   TodayState copyWith({

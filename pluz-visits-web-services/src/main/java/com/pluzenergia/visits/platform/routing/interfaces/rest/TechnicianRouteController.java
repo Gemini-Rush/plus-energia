@@ -1,16 +1,19 @@
 package com.pluzenergia.visits.platform.routing.interfaces.rest;
 
+import com.pluzenergia.visits.platform.routing.domain.model.commands.ReorderRouteCommand;
 import com.pluzenergia.visits.platform.routing.domain.model.commands.StartRouteCommand;
 import com.pluzenergia.visits.platform.routing.domain.model.queries.GetRouteChangesByTechnicianQuery;
 import com.pluzenergia.visits.platform.routing.domain.model.queries.GetTechnicianRouteQuery;
 import com.pluzenergia.visits.platform.routing.domain.services.RouteCommandService;
 import com.pluzenergia.visits.platform.routing.domain.services.RouteQueryService;
+import com.pluzenergia.visits.platform.routing.interfaces.rest.resources.ReorderRouteResource;
 import com.pluzenergia.visits.platform.routing.interfaces.rest.resources.RouteChangeResource;
 import com.pluzenergia.visits.platform.routing.interfaces.rest.resources.TechnicianRouteResource;
 import com.pluzenergia.visits.platform.routing.interfaces.rest.transform.RouteResourceAssembler;
 import com.pluzenergia.visits.platform.workforce.interfaces.acl.WorkforceContextFacade;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -56,6 +59,15 @@ public class TechnicianRouteController {
     public ResponseEntity<TechnicianRouteResource> start() {
         var technicianId = workforceContextFacade.currentActor().technicianId();
         commandService.handle(new StartRouteCommand(technicianId));
+        return ResponseEntity.ok(RouteResourceAssembler.toResource(
+                queryService.handle(new GetTechnicianRouteQuery(technicianId, LocalDate.now(clock)))));
+    }
+
+    @Operation(summary = "Put my pending visits of today in the order I choose. The map and the ETAs follow it")
+    @PutMapping(value = "/route/order", consumes = APPLICATION_JSON_VALUE)
+    public ResponseEntity<TechnicianRouteResource> reorder(@Valid @RequestBody ReorderRouteResource resource) {
+        var technicianId = workforceContextFacade.currentActor().technicianId();
+        commandService.handle(new ReorderRouteCommand(technicianId, resource.appointmentIds()));
         return ResponseEntity.ok(RouteResourceAssembler.toResource(
                 queryService.handle(new GetTechnicianRouteQuery(technicianId, LocalDate.now(clock)))));
     }
