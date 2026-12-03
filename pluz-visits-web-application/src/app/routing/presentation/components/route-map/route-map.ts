@@ -10,7 +10,7 @@ const STATUS_FILL: Record<string, string> = {
 };
 
 /**
- * Real map (OpenStreetMap data, CARTO light tiles) with each technician's route:
+ * Real map (OpenStreetMap tiles, no API key) with each technician's route:
  * a line from his base through the stops in order, numbered pins colored by state
  * and an amber ring on the stop he is heading to.
  */
@@ -37,10 +37,9 @@ export class RouteMap implements OnDestroy {
     afterNextRender(() => {
       this.map = L.map(this.container().nativeElement, { zoomControl: true, attributionControl: true })
         .setView([-11.99, -77.07], 12);
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
         maxZoom: 19,
-        subdomains: 'abcd',
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
       }).addTo(this.map);
       this.layer.addTo(this.map);
       this.draw();
