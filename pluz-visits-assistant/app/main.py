@@ -20,7 +20,7 @@ from .agentes import (Contexto, DatosInvalidos, TelefonoInvalido, atender, demo_
                       ronda_sin_contacto)
 from .decisor import crear_decisor
 from .franjas import telefono_valido, zona_de
-from .llm import describir, obtener_llm, obtener_vision, obtener_vision_respaldo
+from .llm import candidatos_vision, describir, obtener_llm
 from .pluz_api import ErrorBackend, PluzApiClient, ReglaNegocio
 from .pluz_api_fake import PluzApiFake
 from .sesiones import Sesiones
@@ -37,17 +37,17 @@ SIN_SESION = ("No encontramos una visita registrada con este número. "
 def construir_contexto() -> Contexto:
     if config.OFFLINE:
         api = PluzApiFake(ahora=config.ahora)
-        llm, vision, vision_respaldo = None, None, None
+        llm, candidatos = None, []
     else:
         api = PluzApiClient(config.PLUZ_API_URL, config.PLUZ_ASSISTANT_USER, config.PLUZ_ASSISTANT_PASSWORD)
         llm = obtener_llm()
-        vision = obtener_vision() if llm is not None or config.VISION_PROVIDER else None
-        vision_respaldo = obtener_vision_respaldo() if vision is not None else None
+        candidatos = candidatos_vision() if llm is not None or config.VISION_PROVIDER else []
     ruta = Path(config.SESIONES_DB)
     if not ruta.is_absolute():
         ruta = RAIZ / ruta
     return Contexto(api=api, sesiones=Sesiones(str(ruta)), decisor=crear_decisor(llm), llm=llm,
-                    vision=vision, vision_respaldo=vision_respaldo, ahora=config.ahora)
+                    vision=candidatos[0].modelo if candidatos else None, vision_candidatos=candidatos,
+                    ahora=config.ahora)
 
 
 CTX = construir_contexto()
@@ -123,6 +123,7 @@ def salud():
     modelos = describir()
     return {"ok": True, "backend": "up" if backend_ok else "down", "offline": config.OFFLINE,
             "llm": modelos["llm"], "vision": modelos["vision"], "vision_respaldo": modelos["vision_respaldo"],
+            "vision_claves": modelos["vision_claves"],
             "decider": CTX.decisor.nombre, "umbral": config.UMBRAL}
 
 

@@ -1,12 +1,21 @@
-"""Llamadas al modelo de visión con reintentos, modelo de respaldo y tiempo máximo.
+"""Revisor de fotos: cadena de modelos de visión con tiempo por intento, dos claves y reglas para saltar.
 
-- Solo los errores temporales se reintentan: 503 (saturado), 429 (límite de uso), timeouts y errores de conexión.
-  Un 400/401/403/404 (petición mala, clave o modelo incorrectos) falla en el acto: reintentar no lo arregla.
-- Hasta 3 intentos con el modelo principal, con esperas de 1 s y 2 s. Si sigue fallando y hay modelo de
-  respaldo (VISION_MODEL_RESPALDO), un intento con él.
-- Todo dentro de 20 s: el cliente no espera de más. Si se acaba el tiempo, se corta y la foto queda para
-  revisión manual.
-- Cada fallo va a logging.warning (tipo de error y modelo) para que se vea en los logs de Railway.
+Candidatos, en orden (se saltan los que no estén configurados):
+  a) VISION_MODEL con la clave 1          c) VISION_MODEL con la clave 2 (GOOGLE_API_KEY_RESPALDO)
+  b) VISION_MODEL_RESPALDO con la clave 1 d) VISION_MODEL_RESPALDO con la clave 2
+
+Tiempo: cada intento tiene como máximo VISION_TIMEOUT_INTENTO (6 s) y toda la revisión VISION_LIMITE_TOTAL (24 s).
+Un intento que se pasa de su tiempo cuenta como error temporal: se pasa al siguiente candidato, no se repite.
+Solo un 503 que llega rápido (< 2 s) se reintenta una vez en el mismo candidato, tras 1 s, si queda tiempo.
+
+Reglas para saltar:
+  - 429 / cuota agotada, o 401/403: esa clave no sirve → se saltan todos sus candidatos.
+  - 404 (el modelo no existe): se salta ese modelo en las dos claves.
+  - 400 (la foto es el problema): no se sigue; la foto queda para revisión manual.
+  - Cualquier otro error (500, conexión, respuesta mal formada): siguiente candidato.
+
+Cada fallo va a logging.warning (modelo, «clave 1/2», tipo de error y lo que tardó) y el éxito a logging.info.
+Nunca se registran las claves: solo «clave 1» o «clave 2».
 """
 from __future__ import annotations
 
@@ -15,39 +24,49 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as TiempoAgotadoFuturo
+from dataclasses import dataclass
 from typing import Any, Callable
 
 log = logging.getLogger("pluz.vision")
+log.setLevel(logging.INFO)          # el «respondió X» también debe verse en los logs de Railway
 
-INTENTOS = 3
-ESPERAS = (1.0, 2.0)               # entre el intento 1 y 2, y entre el 2 y 3
-LIMITE_TOTAL = 20.0                # segundos para toda la revisión
+TIMEOUT_INTENTO = 6.0
+LIMITE_TOTAL = 24.0
+RAPIDO_503 = 2.0                    # un 503 que llega antes de esto se reintenta una vez
+ESPERA_503 = 1.0
 
-# Se pueden reemplazar en los tests para no esperar de verdad.
+# Se reemplazan en los tests para no esperar de verdad.
 dormir: Callable[[float], None] = time.sleep
 reloj: Callable[[], float] = time.monotonic
 
-_TEMPORALES = {429, 500, 502, 503, 504}
-_TEXTO_TEMPORAL = re.compile(r"\b(429|500|502|503|504)\b|unavailable|overloaded|resource[_ ]exhausted|"
-                             r"rate.?limit|timed? ?out|timeout|temporar|try again", re.IGNORECASE)
+
+@dataclass
+class Candidato:
+    modelo: Any                     # modelo de LangChain (o un falso en los tests)
+    nombre: str                     # id del modelo, p. ej. gemini-3.1-flash-lite
+    clave: int = 1                  # 1 = GOOGLE_API_KEY, 2 = GOOGLE_API_KEY_RESPALDO
+
+    @property
+    def etiqueta(self) -> str:
+        return f"{self.nombre} (clave {self.clave})"
 
 
 class VisionAgotada(Exception):
-    """El modelo de visión no respondió (ni el principal ni el de respaldo)."""
+    """Ningún candidato respondió: la foto queda para revisión manual."""
 
 
 class TiempoAgotado(Exception):
-    """Se acabó el tiempo total de la revisión."""
+    """El intento pasó de su tiempo máximo (o se acabó el tiempo total)."""
 
 
+# ------------------------------------------------------------------ clasificación de errores
 def codigo_http(ex: BaseException) -> int | None:
-    """El código HTTP del error, venga del SDK que venga (httpx, google-genai, groq, anthropic...)."""
+    """El código HTTP del error, venga del SDK que venga (httpx, google-genai, LangChain...)."""
     for attr in ("status_code", "code", "status"):
         v = getattr(ex, attr, None)
         if isinstance(v, int) and 100 <= v <= 599:
             return v
-    resp = getattr(ex, "response", None)
-    v = getattr(resp, "status_code", None)
+    v = getattr(getattr(ex, "response", None), "status_code", None)
     if isinstance(v, int):
         return v
     causa = ex.__cause__ or ex.__context__
@@ -56,25 +75,32 @@ def codigo_http(ex: BaseException) -> int | None:
     return None
 
 
-def es_temporal(ex: BaseException) -> bool:
-    if isinstance(ex, (TiempoAgotado, TimeoutError, ConnectionError)):
-        return True
+_POR_TEXTO = [
+    ("cuota", re.compile(r"\b429\b|resource[_ ]?exhausted|quota|rate.?limit", re.IGNORECASE)),
+    ("clave", re.compile(r"\b(401|403)\b|api[_ ]?key not valid|permission[_ ]denied|unauthenticated",
+                         re.IGNORECASE)),
+    ("no_existe", re.compile(r"\b404\b|not[_ ]found", re.IGNORECASE)),
+    ("saturado", re.compile(r"\b503\b|unavailable|overloaded", re.IGNORECASE)),
+    ("imagen", re.compile(r"\b400\b|invalid[_ ]argument", re.IGNORECASE)),
+]
+
+
+def clasificar(ex: BaseException) -> str:
+    """tiempo | cuota | clave | no_existe | saturado | imagen | otro"""
+    if isinstance(ex, TiempoAgotado):
+        return "tiempo"
     nombre = type(ex).__name__
-    if any(p in nombre for p in ("Timeout", "ConnectError", "ConnectionError", "ServiceUnavailable",
-                                 "RateLimit", "Overloaded", "InternalServer")):
-        return True
+    if "ResourceExhausted" in nombre or "RateLimit" in nombre:
+        return "cuota"
     codigo = codigo_http(ex)
     if codigo is not None:
-        return codigo in _TEMPORALES
-    return bool(_TEXTO_TEMPORAL.search(str(ex)))
-
-
-def nombre_modelo(modelo: Any) -> str:
-    for attr in ("model", "model_name", "nombre"):
-        v = getattr(modelo, attr, None)
-        if isinstance(v, str) and v:
-            return v
-    return type(modelo).__name__
+        return {429: "cuota", 401: "clave", 403: "clave", 404: "no_existe", 503: "saturado",
+                400: "imagen"}.get(codigo, "otro")
+    texto = f"{nombre} {ex}"
+    for tipo, patron in _POR_TEXTO:
+        if patron.search(texto):
+            return tipo
+    return "otro"
 
 
 def _describir(ex: BaseException) -> str:
@@ -82,8 +108,9 @@ def _describir(ex: BaseException) -> str:
     return f"{type(ex).__name__}" + (f" (HTTP {codigo})" if codigo else "")
 
 
+# ------------------------------------------------------------------ ejecución con tiempo máximo
 def _con_tiempo(fn: Callable[[], Any], segundos: float) -> Any:
-    """Corre fn con un tiempo máximo. Si no termina, se abandona (el hilo sigue, pero no se espera)."""
+    """Corre fn con un tiempo máximo. Si no termina, se abandona (el hilo sigue, pero no se le espera)."""
     if segundos <= 0:
         raise TiempoAgotado()
     hilo = ThreadPoolExecutor(max_workers=1, thread_name_prefix="vision")
@@ -91,8 +118,8 @@ def _con_tiempo(fn: Callable[[], Any], segundos: float) -> Any:
     try:
         return futuro.result(timeout=segundos)
     except TiempoAgotadoFuturo:
-        # Desde Python 3.11 es el mismo TimeoutError que puede lanzar el SDK: si la tarea terminó, el timeout
-        # es del modelo (temporal, se reintenta); si no, es nuestro límite total.
+        # Desde Python 3.11 es el mismo TimeoutError que puede lanzar el SDK: si la tarea terminó, el error es
+        # del modelo; si no, es nuestro tiempo máximo.
         if futuro.done():
             raise
         raise TiempoAgotado() from None
@@ -100,43 +127,57 @@ def _con_tiempo(fn: Callable[[], Any], segundos: float) -> Any:
         hilo.shutdown(wait=False, cancel_futures=True)
 
 
-def invocar(principal: Any, mensaje: Any, esquema: type, respaldo: Any = None,
-            intentos: int = INTENTOS, esperas: tuple[float, ...] = ESPERAS,
-            limite: float = LIMITE_TOTAL, traza: Callable[[str], None] | None = None) -> tuple[Any, str]:
-    """Pide al modelo de visión la respuesta con `esquema`. Devuelve (respuesta, nombre del modelo que respondió).
+ejecutar: Callable[[Callable[[], Any], float], Any] = _con_tiempo     # reemplazable en los tests
 
-    Lanza VisionAgotada si nada funcionó (con el último error como causa)."""
+
+# ------------------------------------------------------------------ la cadena
+def invocar(candidatos: list[Candidato], mensaje: Any, esquema: type,
+            timeout_intento: float = TIMEOUT_INTENTO, limite: float = LIMITE_TOTAL,
+            traza: Callable[[str], None] | None = None) -> tuple[Any, str]:
+    """Pide la respuesta con `esquema` recorriendo los candidatos. Devuelve (respuesta, «modelo (clave n)»).
+
+    Lanza VisionAgotada si ninguno respondió (con el último error como causa)."""
     fin = reloj() + limite
+    claves_caidas: set[int] = set()
+    modelos_caidos: set[str] = set()
     ultimo: BaseException | None = None
 
-    def intento(modelo: Any, n: int, total: int) -> Any:
-        nombre = nombre_modelo(modelo)
-        try:
-            return _con_tiempo(lambda: modelo.with_structured_output(esquema).invoke(mensaje), fin - reloj())
-        except Exception as ex:
-            log.warning("Revisor de fotos: %s con el modelo %s (intento %d de %d)", _describir(ex), nombre, n, total)
-            if traza:
-                traza(f"{_describir(ex)} con {nombre} (intento {n} de {total})")
-            raise
+    def fallo(c: Candidato, ex: BaseException, tardo: float, tipo: str) -> None:
+        log.warning("Revisor de fotos: falló %s con %s: %s (%s) tras %.1f s",
+                    c.nombre, f"clave {c.clave}", _describir(ex), tipo, tardo)
+        if traza:
+            traza(f"{c.etiqueta}: {_describir(ex)} ({tipo}) tras {tardo:.1f} s")
 
-    for n in range(1, intentos + 1):
-        try:
-            return intento(principal, n, intentos), nombre_modelo(principal)
-        except Exception as ex:
-            ultimo = ex
-            if not es_temporal(ex) or isinstance(ex, TiempoAgotado):
-                break
-            if n < intentos:
-                espera = esperas[min(n - 1, len(esperas) - 1)]
-                if reloj() + espera >= fin:
-                    break
-                dormir(espera)
-
-    # El respaldo ayuda si el principal está saturado o no existe (404). Con 401/403 la clave es la misma: no.
-    if (respaldo is not None and ultimo is not None and not isinstance(ultimo, TiempoAgotado)
-            and codigo_http(ultimo) not in (401, 403) and reloj() < fin):
-        try:
-            return intento(respaldo, 1, 1), nombre_modelo(respaldo)
-        except Exception as ex:
-            ultimo = ex
-    raise VisionAgotada(_describir(ultimo) if ultimo else "sin respuesta") from ultimo
+    for c in candidatos:
+        if c.clave in claves_caidas or c.nombre in modelos_caidos:
+            continue
+        reintentado = False
+        while True:
+            restante = fin - reloj()
+            if restante <= 0:
+                raise VisionAgotada("se acabó el tiempo total") from ultimo
+            inicio = reloj()
+            try:
+                r = ejecutar(lambda: c.modelo.with_structured_output(esquema).invoke(mensaje),
+                             min(timeout_intento, restante))
+            except Exception as ex:
+                tardo = reloj() - inicio
+                tipo = clasificar(ex)
+                ultimo = ex
+                fallo(c, ex, tardo, tipo)
+                if tipo == "imagen":
+                    raise VisionAgotada("el servicio rechazó la imagen (400)") from ex
+                if tipo in ("cuota", "clave"):
+                    claves_caidas.add(c.clave)
+                elif tipo == "no_existe":
+                    modelos_caidos.add(c.nombre)
+                elif (tipo == "saturado" and tardo < RAPIDO_503 and not reintentado
+                      and fin - reloj() > ESPERA_503 + 1.0):
+                    reintentado = True
+                    dormir(ESPERA_503)
+                    continue
+                break                                   # siguiente candidato
+            log.info("Revisor de fotos: respondió %s con %s en %.1f s", c.nombre, f"clave {c.clave}",
+                     reloj() - inicio)
+            return r, c.etiqueta
+    raise VisionAgotada(_describir(ultimo) if ultimo else "sin modelos de visión") from ultimo

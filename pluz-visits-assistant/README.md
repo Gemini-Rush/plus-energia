@@ -201,12 +201,38 @@ scripts/demo_flujo.py  criterio de aceptación contra el backend real
 
 ## Revisor de fotos: errores del modelo de visión
 
-`app/vision.py` envuelve la llamada al modelo de visión:
+`app/vision.py` recorre una cadena de candidatos, en este orden, saltando los que no estén configurados:
 
-- Hasta 3 intentos, con esperas de 1 s y 2 s, solo ante errores temporales: 503 (saturado), 429 (límite de uso), timeouts y errores de conexión. Un 400/401/403/404 no se reintenta.
-- Si sigue fallando y existe `VISION_MODEL_RESPALDO`, un intento con ese modelo del mismo proveedor (también tras un 404 de modelo inexistente; no tras 401/403, porque la clave es la misma).
-- Toda la revisión dura como máximo 20 s. Si nada responde, el cliente recibe «Recibimos tu foto. El técnico la revisará antes de la visita.» y la foto no se registra.
-- Cada fallo se escribe con `logging.warning` (logger `pluz.vision`, con el tipo de error, el código HTTP y el modelo), así aparece en los logs de Railway. `/health` muestra `vision` y `vision_respaldo`.
+1. `VISION_MODEL` con la clave 1 (`GOOGLE_API_KEY`)
+2. `VISION_MODEL_RESPALDO` con la clave 1
+3. `VISION_MODEL` con la clave 2 (`GOOGLE_API_KEY_RESPALDO`)
+4. `VISION_MODEL_RESPALDO` con la clave 2
+
+Tiempo:
+
+- Cada intento dura como máximo `VISION_TIMEOUT_INTENTO` (6 s) y toda la revisión `VISION_LIMITE_TOTAL` (24 s).
+- Un intento que pasa de su tiempo no se repite: se pasa al siguiente candidato. Así un modelo colgado ya no se come todo el tiempo.
+- Solo un 503 que responde rápido (en menos de 2 s) se reintenta una vez en el mismo candidato, tras 1 s, si queda tiempo.
+
+Reglas para saltar:
+
+- 429 / cuota agotada, o 401/403: se saltan todos los candidatos de esa clave y se pasa a la otra.
+- 404 (el modelo no existe): se salta ese modelo en las dos claves.
+- 400 (la foto es el problema): no se sigue.
+- Otros errores (500, conexión): siguiente candidato.
+
+Si nadie responde, el cliente recibe «Recibimos tu foto. El técnico la revisará antes de la visita.» y la foto no se registra (queda para revisión manual).
+
+Logs (logger `pluz.vision`, visibles en Railway): cada fallo con `logging.warning` (modelo, «clave 1/2», tipo de error y lo que tardó) y, si alguno respondió, un `logging.info` con quién. Ejemplo:
+
+```
+WARNING pluz.vision: Revisor de fotos: falló gemini-3.1-flash-lite con clave 1: TiempoAgotado (tiempo) tras 6.0 s
+INFO pluz.vision: Revisor de fotos: respondió gemini-3-flash con clave 1 en 2.3 s
+```
+
+Las claves nunca se imprimen: en logs y en `/health` solo aparece «clave 1» / «clave 2». `/health` muestra `vision`, `vision_respaldo` y `vision_claves` (1 o 2).
+
+**La clave 2 debe ser de OTRA cuenta o proyecto de Google.** Las claves del mismo proyecto comparten la cuota: si la primera da 429, la segunda también. La clave 2 solo se usa con el proveedor `google_genai`.
 
 ## Despliegue en Railway
 
@@ -232,8 +258,11 @@ Variables:
 | `GROQ_API_KEY` | Si `LLM_PROVIDER=groq` (secreta) |
 | `VISION_PROVIDER` | Opcional, p. ej. `google_genai` para revisar fotos |
 | `VISION_MODEL` | Opcional, p. ej. `gemini-3-flash` |
-| `VISION_MODEL_RESPALDO` | Opcional. Modelo del mismo proveedor que se prueba una vez si el de visión sigue fallando (p. ej. Gemini saturado) |
+| `VISION_MODEL_RESPALDO` | Opcional. Segundo modelo del mismo proveedor, que se prueba si el principal falla o se cuelga (p. ej. Gemini saturado) |
 | `GOOGLE_API_KEY` | Si se usa `google_genai` (secreta) |
+| `GOOGLE_API_KEY_RESPALDO` | Opcional (secreta). Segunda clave de Gemini, de **otra cuenta o proyecto** de Google: se usa si la primera agota su cuota o es rechazada |
+| `VISION_TIMEOUT_INTENTO` | Segundos máximos por intento del revisor de fotos. Por defecto `6` |
+| `VISION_LIMITE_TOTAL` | Segundos máximos para revisar una foto. Por defecto `24` |
 | `DECIDER` | `reglas`, `llm`, `jev` o `auto` |
 | `UMBRAL` | `0.85` |
 | `CORS_ORIGINS` | URL del simulador desplegado (p. ej. `https://simulador.up.railway.app`), separadas por comas. `*` solo para pruebas |

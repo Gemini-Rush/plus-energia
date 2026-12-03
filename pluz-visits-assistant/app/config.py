@@ -42,6 +42,12 @@ VISION_PROVIDER = os.getenv("VISION_PROVIDER", "").strip()
 VISION_MODEL = os.getenv("VISION_MODEL", "").strip()
 # Modelo del mismo proveedor que se prueba una vez si el principal sigue fallando tras los reintentos.
 VISION_MODEL_RESPALDO = os.getenv("VISION_MODEL_RESPALDO", "").strip()
+# Segunda clave de Gemini (de OTRA cuenta o proyecto de Google: las del mismo proyecto comparten la cuota).
+# Solo aplica con el proveedor google_genai. Nunca se imprime: en logs y /health es «clave 2».
+GOOGLE_API_KEY_RESPALDO = os.getenv("GOOGLE_API_KEY_RESPALDO", "").strip()
+# Segundos máximos por intento y para toda la revisión de una foto.
+VISION_TIMEOUT_INTENTO = float(os.getenv("VISION_TIMEOUT_INTENTO", "6"))
+VISION_LIMITE_TOTAL = float(os.getenv("VISION_LIMITE_TOTAL", "24"))
 
 DEFAULT_MODELS = {
     "groq": "openai/gpt-oss-120b",

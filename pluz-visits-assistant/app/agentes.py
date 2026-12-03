@@ -77,7 +77,8 @@ class Contexto:
     decisor: Any                               # DecisorReglas | DecisorLLM | DecisorJev
     llm: Any = None                            # None = sin IA (plantillas y reglas)
     vision: Any = None                         # modelo con visión para fotos (opcional)
-    vision_respaldo: Any = None                # VISION_MODEL_RESPALDO, si el principal sigue fallando
+    vision_respaldo: Any = None                # VISION_MODEL_RESPALDO (solo si no se da vision_candidatos)
+    vision_candidatos: list = field(default_factory=list)   # cadena completa (vision.Candidato), con 2 claves
     ahora: Callable[[], datetime] = config.ahora
     traza: list = field(default_factory=list)
     respuestas: list = field(default_factory=list)
@@ -738,6 +739,21 @@ class _Foto(BaseModel):
     motivo: str = Field(description="Si no sirve, una indicación breve y concreta para repetirla, sin números")
 
 
+def candidatos_vision(ctx: Contexto) -> list:
+    """La cadena de modelos de visión. Sin cadena armada, el principal y su respaldo con la clave 1."""
+    if ctx.vision_candidatos:
+        return ctx.vision_candidatos
+    return [vis.Candidato(m, vis_nombre(m), 1) for m in (ctx.vision, ctx.vision_respaldo) if m is not None]
+
+
+def vis_nombre(modelo: Any) -> str:
+    for attr in ("model", "model_name"):
+        v = getattr(modelo, attr, None)
+        if isinstance(v, str) and v:
+            return v
+    return type(modelo).__name__
+
+
 def revisor_fotos(st: Estado) -> Estado:
     """Solo se pide la foto de la FACHADA: toda foto que llega se registra como FACHADA."""
     ctx, ses, e = st["ctx"], st["ses"], st["entrada"]
@@ -754,14 +770,15 @@ def revisor_fotos(st: Estado) -> Estado:
     if e.get("calidad") == "oscura":                               # foto simulada en la demo
         sirve, motivo = False, "se ve oscura y no se distingue la fachada"
     revisada = False
-    if e.get("imagen_b64") and ctx.vision is not None:
+    candidatos = candidatos_vision(ctx)
+    if e.get("imagen_b64") and candidatos:
         try:
-            r, modelo = vis.invocar(ctx.vision, [{
+            r, modelo = vis.invocar(candidatos, [{
                 "role": "user", "content": [
                     {"type": "text", "text": "¿Esta foto muestra la fachada de una casa, de frente, nítida y con luz "
                                              "de día? Sirve para que el técnico ubique la casa."},
                     {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{e['imagen_b64']}"}}]}],
-                _Foto, respaldo=ctx.vision_respaldo,
+                _Foto, timeout_intento=config.VISION_TIMEOUT_INTENTO, limite=config.VISION_LIMITE_TOTAL,
                 traza=lambda d: ctx.tr("llm", "Revisor de fotos", f"Falló: {d}"))
             sirve, motivo = r.sirve, r.motivo
             revisada = True
